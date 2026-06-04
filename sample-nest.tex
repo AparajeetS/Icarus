@@ -1,0 +1,149 @@
+% ============================================================
+%  NEST (National Entrance Screening Test) — MOCK TEST
+%  NEST has subject sections (Physics, Chemistry, Biology,
+%  Mathematics). It mixes single-correct (MCQ), multiple-correct
+%  (MSQ) and integer / numerical-answer (NAT) questions, and the
+%  best subject sections are counted towards the merit score.
+%  This demo uses \bestof{3} to show that feature.
+% ============================================================
+
+\testtitle{National Entrance Screening Test (NEST)}
+\testsubtitle{Mock Test 1}
+\duration{180}
+\marks{4}
+\negative{1}
+\bestof{3}          % final score = best 3 of the 4 sections
+
+\begin{instructions}
+This paper has four subject sections. Your final score counts your best 3 sections. \\
+Question types: \\
+$\bullet$ MCQ — exactly one correct option ($+4 / -1$). \\
+$\bullet$ MSQ — one or more correct options; marks are awarded only if the selected set is exactly correct. \\
+$\bullet$ NAT — type a numerical value; no negative marking. \\
+Read each question's marking shown at the top-right. Good luck!
+\end{instructions}
+
+% ========================= PHYSICS ==========================
+\section{Physics}
+
+\question
+A car accelerates uniformly from rest and covers $100\ \text{m}$ in $5\ \text{s}$.
+Its acceleration is
+\option $4\ \text{m/s}^2$
+\option* $8\ \text{m/s}^2$
+\option $10\ \text{m/s}^2$
+\option $20\ \text{m/s}^2$
+\begin{solution}
+$s = \tfrac12 a t^2 \Rightarrow 100 = \tfrac12 a (25) \Rightarrow a = 8\ \text{m/s}^2$.
+\end{solution}
+
+\question[type=msq]
+Which of the following pairs have the same SI dimensions?
+\option* Work and Torque
+\option* Impulse and Momentum
+\option Force and Power
+\option Pressure and Energy
+\begin{solution}
+Work and torque are both $[ML^2T^{-2}]$; impulse and momentum are both $[MLT^{-1}]$.
+Force vs power and pressure vs energy differ.
+\end{solution}
+
+\question[type=nat, answer=2, tol=0]
+A wave on a string is described by $y(x,t) = 0.02\,\sin(4\pi x - 8\pi t)$ (SI units).
+What is the speed of the wave, in m/s?
+\begin{solution}
+$v = \omega / k = 8\pi / 4\pi = 2\ \text{m/s}$.
+\end{solution}
+
+% ======================== CHEMISTRY =========================
+\section{Chemistry}
+
+\question
+Which of the following is the strongest Bronsted acid?
+\option $\text{HF}$
+\option $\text{HCl}$
+\option $\text{HBr}$
+\option* $\text{HI}$
+\begin{solution}
+Down the group, bond strength decreases, so acid strength increases:
+$\text{HI} > \text{HBr} > \text{HCl} > \text{HF}$.
+\end{solution}
+
+\question[type=msq]
+Which of the following molecules are non-polar despite having polar bonds?
+\option* $\text{CO}_2$
+\option* $\text{BF}_3$
+\option $\text{H}_2\text{O}$
+\option $\text{NH}_3$
+\begin{solution}
+$\text{CO}_2$ (linear) and $\text{BF}_3$ (trigonal planar) are symmetric, so their bond
+dipoles cancel. $\text{H}_2\text{O}$ and $\text{NH}_3$ are bent/pyramidal and polar.
+\end{solution}
+
+\question[type=nat, answer=6]
+How many water molecules of crystallisation are present in one formula unit of
+$\text{FeSO}_4\cdot 7\text{H}_2\text{O}$ that remain after heating it to form the monohydrate
+$\text{FeSO}_4\cdot \text{H}_2\text{O}$? (Enter the number of water molecules lost.)
+\begin{solution}
+$7 - 1 = 6$ water molecules are lost.
+\end{solution}
+
+% ====================== MATHEMATICS =========================
+\section{Mathematics}
+
+\question
+The sum of the infinite geometric series $1 + \tfrac12 + \tfrac14 + \tfrac18 + \cdots$ is
+\option 1
+\option* 2
+\option $\infty$
+\option $\dfrac{3}{2}$
+\begin{solution}
+$S = \dfrac{a}{1-r} = \dfrac{1}{1 - 1/2} = 2$.
+\end{solution}
+
+\question
+If $A$ is a $3\times3$ matrix with $\det(A) = 2$, then $\det(2A)$ equals
+\option 4
+\option 8
+\option* 16
+\option 2
+\begin{solution}
+$\det(kA) = k^n \det(A)$ for an $n\times n$ matrix, so $\det(2A) = 2^3 \cdot 2 = 16$.
+\end{solution}
+
+\question[type=nat, answer=6]
+A six-faced die has its faces labelled $1, 3, 5, 7, 9, 11$. If the die is fair,
+what is the expected (mean) value of the number shown on a single roll?
+\begin{solution}
+Mean $= \dfrac{1+3+5+7+9+11}{6} = \dfrac{36}{6} = 6$.
+\end{solution}
+
+% ========================= BIOLOGY ==========================
+\section{Biology}
+
+\question
+Which of the following is NOT a function of the liver?
+\option Detoxification of ammonia to urea
+\option Storage of glycogen
+\option* Production of insulin
+\option Synthesis of plasma proteins
+\begin{solution}
+Insulin is produced by the $\beta$-cells of the pancreas, not the liver.
+\end{solution}
+
+\question[type=msq]
+Which of the following are prokaryotes?
+\option* Escherichia coli
+\option* Cyanobacteria
+\option Yeast
+\option Amoeba
+\begin{solution}
+\textit{E. coli} and cyanobacteria are prokaryotes; yeast and \textit{Amoeba} are eukaryotes.
+\end{solution}
+
+\question
+The enzyme responsible for unwinding the DNA double helix during replication is
+\option Ligase
+\option* Helicase
+\option Primase
+\option Topoisomerase II only

@@ -1,0 +1,1055 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ICARUS · Mock Test Engine</title>
+<meta name="description" content="ICARUS — timed IAT & NEST mock tests from your own .tex or PDF papers. Shuffled questions & options, section-wise scoring, and a full .tex results report." />
+
+<!-- MathJax: renders LaTeX maths in questions / options / solutions -->
+<script>
+  window.MathJax = {
+    tex: { inlineMath: [['$','$'],['\\(','\\)']], displayMath: [['$$','$$'],['\\[','\\]']], processEscapes: true },
+    svg: { fontCache: 'global' },
+    startup: { typeset: false }
+  };
+</script>
+<script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
+<!-- pdf.js: extract text from uploaded PDF papers -->
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+
+<style>
+:root, [data-theme="dark"]{
+  /* Warm "sunset / Icarus" dark theme — charcoal + gold, deliberately no blue-black + red */
+  --bg:#17120d; --bg-2:#120e09; --surface:#211a13; --surface-2:#2a2118; --surface-3:#322619;
+  --text:#f3ead9; --muted:#a89a82; --faint:#7b6f5c; --border:#3a2f22; --border-2:#4a3c2c;
+  --primary:#eaa53d; --primary-d:#d68f28; --primary-soft:#33270f; --on-primary:#1a1206;
+  --green:#6cba6f; --green-soft:#1f2c1b; --coral:#e3795c; --coral-soft:#34211a;
+  --violet:#bd92db; --violet-soft:#2b2138; --amber:#d9a441; --amber-soft:#31280f;
+  --gray:#6c5f4d;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 12px 34px rgba(0,0,0,.42); --radius:15px;
+}
+[data-theme="light"]{
+  --bg:#f6f0e6; --bg-2:#efe7d8; --surface:#fffdf8; --surface-2:#f3ecdd; --surface-3:#ece2cf;
+  --text:#2c2418; --muted:#7c6f59; --faint:#9c8e75; --border:#e6dcc8; --border-2:#d9ccb2;
+  --primary:#c5821a; --primary-d:#a96d12; --primary-soft:#f6ead2; --on-primary:#fff;
+  --green:#3f9a46; --green-soft:#e6f1e2; --coral:#c75f3e; --coral-soft:#f8e9e1;
+  --violet:#8a5fbf; --violet-soft:#efe6f8; --amber:#b07d1e; --amber-soft:#f4ecd6;
+  --gray:#b3a890;
+  --shadow:0 1px 2px rgba(80,60,20,.06),0 10px 28px rgba(80,60,20,.08); --radius:15px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--text);
+  font-family:'Segoe UI',Roboto,-apple-system,BlinkMacSystemFont,Helvetica,Arial,sans-serif;
+  line-height:1.55; -webkit-font-smoothing:antialiased;
+}
+button{font-family:inherit;cursor:pointer}
+code{font-family:'Cascadia Code',Consolas,'Courier New',monospace;font-size:.92em;
+  background:var(--surface-2);padding:1px 5px;border-radius:5px;border:1px solid var(--border)}
+.screen{display:none}
+.screen.active{display:block}
+.wrap{max-width:1000px;margin:0 auto;padding:24px 18px}
+
+.btn{border:1px solid var(--border-2);background:var(--surface);color:var(--text);
+  padding:10px 18px;border-radius:11px;font-size:15px;font-weight:600;transition:.15s;
+  display:inline-flex;align-items:center;gap:8px}
+.btn:hover{border-color:var(--primary);color:var(--primary)}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.btn.primary:hover{background:var(--primary-d);color:var(--on-primary)}
+.btn.ghost{background:transparent}
+.btn.warm{background:var(--coral);border-color:var(--coral);color:#1a1206}
+.btn.warm:hover{filter:brightness(1.06);color:#1a1206}
+.btn.green{background:var(--green);border-color:var(--green);color:#10210f}
+.btn.sm{padding:7px 12px;font-size:13px;border-radius:9px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.muted{color:var(--muted)} .small{font-size:13px}
+
+/* sun glow header */
+.brand{text-align:center;padding:26px 0 6px;position:relative}
+.sun{width:74px;height:74px;margin:0 auto 8px;border-radius:50%;
+  background:radial-gradient(circle at 50% 45%,#ffd676,#eaa53d 55%,#d4791f 100%);
+  box-shadow:0 0 0 8px rgba(234,165,61,.10),0 0 46px 12px rgba(234,165,61,.35);position:relative}
+.sun:after{content:"";position:absolute;inset:0;border-radius:50%;
+  background:repeating-conic-gradient(from 0deg,rgba(255,221,140,.0) 0deg 14deg,rgba(255,221,140,.35) 14deg 16deg);
+  filter:blur(.3px)}
+.brand h1{font-size:40px;margin:8px 0 4px;letter-spacing:6px;font-weight:800;
+  background:linear-gradient(180deg,#ffd97a,#e79a2c);-webkit-background-clip:text;background-clip:text;color:transparent}
+.brand .tag{color:var(--muted);font-size:15.5px;max-width:560px;margin:0 auto}
+.badge-row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:14px 0 4px}
+.pill{background:var(--primary-soft);color:var(--primary);font-weight:700;font-size:12.5px;
+  padding:5px 12px;border-radius:999px;letter-spacing:.4px;border:1px solid var(--border)}
+
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+  box-shadow:var(--shadow);padding:22px;margin-top:20px}
+.drop{border:2px dashed var(--border-2);border-radius:var(--radius);padding:38px 20px;text-align:center;
+  transition:.15s;background:var(--surface-2)}
+.drop.drag{border-color:var(--primary);background:var(--primary-soft)}
+.drop .ic{font-size:42px;line-height:1}
+.drop h3{margin:12px 0 4px;font-size:19px}
+.drop p{color:var(--muted);margin:0 0 16px;font-size:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;align-items:center}
+details.fmt{margin-top:14px;border:1px solid var(--border);border-radius:12px;background:var(--surface);overflow:hidden}
+details.fmt summary{padding:13px 18px;font-weight:700;cursor:pointer;user-select:none;list-style:none}
+details.fmt summary::-webkit-details-marker{display:none}
+details.fmt summary:before{content:"▸ ";color:var(--primary)}
+details.fmt[open] summary:before{content:"▾ "}
+.fmt-body{padding:0 18px 18px}
+pre.code{background:var(--bg-2);border:1px solid var(--border);border-radius:10px;padding:14px;overflow:auto;
+  font-size:12.5px;line-height:1.5;font-family:'Cascadia Code',Consolas,monospace;color:var(--text)}
+.cmd-table{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:6px}
+.cmd-table td{border-bottom:1px solid var(--border);padding:7px 8px;vertical-align:top}
+.cmd-table td:first-child{white-space:nowrap;font-family:'Cascadia Code',Consolas,monospace;color:var(--primary);font-size:12.5px}
+.err{background:var(--coral-soft);color:var(--coral);border:1px solid var(--coral);border-radius:10px;padding:12px 14px;margin-top:14px;font-weight:600}
+.note{background:var(--amber-soft);border:1px solid var(--amber);border-left:4px solid var(--amber);border-radius:8px;padding:11px 14px;margin-top:12px;font-size:13.5px}
+textarea.paste{width:100%;min-height:170px;border:1px solid var(--border-2);border-radius:10px;padding:12px;
+  font-family:'Cascadia Code',Consolas,monospace;font-size:12.5px;background:var(--bg-2);color:var(--text);resize:vertical}
+.icon-btn{border:1px solid var(--border-2);background:var(--surface);border-radius:10px;width:38px;height:38px;
+  display:inline-flex;align-items:center;justify-content:center;font-size:17px}
+.icon-btn:hover{border-color:var(--primary)}
+
+/* instructions */
+.inst-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin:18px 0}
+.stat{background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:14px 16px;text-align:center}
+.stat .n{font-size:25px;font-weight:800;color:var(--primary)}
+.stat .l{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-top:2px}
+.sec-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.sec-chip{background:var(--primary-soft);color:var(--primary);font-weight:700;font-size:13px;padding:6px 14px;border-radius:999px;border:1px solid var(--border)}
+.inst-text{background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:16px 18px;margin-top:8px;font-size:14.5px}
+.toggle-row{display:flex;align-items:center;gap:12px;margin-top:18px;background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:12px 16px}
+.switch{position:relative;width:46px;height:26px;flex-shrink:0}
+.switch input{opacity:0;width:0;height:0}
+.slider{position:absolute;inset:0;background:var(--border-2);border-radius:999px;transition:.2s}
+.slider:before{content:"";position:absolute;height:20px;width:20px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}
+.switch input:checked + .slider{background:var(--primary)}
+.switch input:checked + .slider:before{transform:translateX(20px)}
+.legend-inline{display:flex;gap:16px;flex-wrap:wrap;margin-top:16px;font-size:13px}
+.legend-inline span{display:inline-flex;align-items:center;gap:6px}
+.dot{width:14px;height:14px;border-radius:4px;display:inline-block}
+
+/* test screen */
+#screen-test.active{display:flex;flex-direction:column;height:100vh;overflow:hidden}
+.test-head{background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;padding:10px 16px;flex-shrink:0}
+.test-head .logo{font-weight:800;letter-spacing:2px;color:var(--primary)}
+.test-head .title{font-weight:700;font-size:15px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+.timer{font-family:'Cascadia Code',Consolas,monospace;font-weight:800;font-size:18px;background:var(--surface-2);border:1px solid var(--border-2);padding:7px 14px;border-radius:10px;letter-spacing:1px}
+.timer.warn{background:var(--coral-soft);color:var(--coral);border-color:var(--coral);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.5}}
+.sec-tabs{display:flex;gap:4px;background:var(--surface);border-bottom:1px solid var(--border);padding:0 12px;overflow-x:auto;flex-shrink:0}
+.sec-tab{border:none;background:transparent;color:var(--muted);font-weight:700;font-size:14px;padding:11px 16px;border-bottom:3px solid transparent;white-space:nowrap}
+.sec-tab.active{color:var(--primary);border-bottom-color:var(--primary)}
+.test-body{flex:1;display:grid;grid-template-columns:1fr 312px;overflow:hidden;min-height:0}
+.q-pane{overflow-y:auto;padding:22px 26px}
+.q-pane-inner{max-width:760px;margin:0 auto}
+.q-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.q-num{font-weight:800;font-size:18px}
+.q-tag{font-size:11px;font-weight:800;letter-spacing:.5px;padding:3px 9px;border-radius:6px;text-transform:uppercase}
+.tag-mcq{background:var(--primary-soft);color:var(--primary)}
+.tag-msq{background:var(--violet-soft);color:var(--violet)}
+.tag-nat{background:var(--green-soft);color:var(--green)}
+.q-marks{margin-left:auto;font-size:13px;font-weight:700;color:var(--muted)}
+.q-marks b{color:var(--green)} .q-marks i{color:var(--coral);font-style:normal}
+.q-body{font-size:16.5px;margin-bottom:20px}
+.q-body p{margin:0 0 10px}
+.q-img{max-width:100%;border-radius:8px;border:1px solid var(--border);margin:8px 0}
+.opts{display:flex;flex-direction:column;gap:10px}
+.opt{display:flex;align-items:flex-start;gap:12px;border:1.5px solid var(--border-2);background:var(--surface);border-radius:11px;padding:13px 15px;transition:.12s;cursor:pointer}
+.opt:hover{border-color:var(--primary);background:var(--surface-2)}
+.opt.sel{border-color:var(--primary);background:var(--primary-soft)}
+.opt-key{flex-shrink:0;width:28px;height:28px;border-radius:7px;border:1.5px solid var(--border-2);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;color:var(--muted)}
+.opt.sel .opt-key{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+.opt-text{flex:1;font-size:15.5px;padding-top:2px}
+.opt.correct{border-color:var(--green);background:var(--green-soft)}
+.opt.correct .opt-key{background:var(--green);color:#10210f;border-color:var(--green)}
+.opt.wrong{border-color:var(--coral);background:var(--coral-soft)}
+.opt.wrong .opt-key{background:var(--coral);color:#1a1206;border-color:var(--coral)}
+.nat-input{font-size:18px;padding:12px 16px;border:1.5px solid var(--border-2);border-radius:11px;background:var(--surface);color:var(--text);width:260px;max-width:100%;font-family:'Cascadia Code',Consolas,monospace}
+.nat-input:focus{outline:none;border-color:var(--primary)}
+.review-note{margin-top:16px;border-radius:11px;padding:13px 16px;font-size:14.5px;border:1px solid var(--border)}
+.review-note.ok{background:var(--green-soft);border-color:var(--green)}
+.review-note.bad{background:var(--coral-soft);border-color:var(--coral)}
+.review-note.skip{background:var(--surface-2)}
+.sol{margin-top:14px;background:var(--surface-2);border:1px solid var(--border);border-left:4px solid var(--primary);border-radius:8px;padding:14px 16px;font-size:14.5px}
+.sol h4{margin:0 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.5px;color:var(--primary)}
+.q-nav{display:flex;gap:10px;flex-wrap:wrap;margin-top:26px;padding-top:18px;border-top:1px solid var(--border)}
+.q-nav .spacer{flex:1}
+.side{border-left:1px solid var(--border);background:var(--surface);display:flex;flex-direction:column;overflow:hidden}
+.side-head{padding:14px 16px;border-bottom:1px solid var(--border)}
+.legend{display:grid;grid-template-columns:1fr 1fr;gap:7px;font-size:12px}
+.legend span{display:flex;align-items:center;gap:7px;color:var(--muted)}
+.pal-scroll{overflow-y:auto;padding:14px 16px;flex:1}
+.pal-sec-name{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin:12px 0 8px}
+.pal-sec-name:first-child{margin-top:0}
+.pal-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.pal-btn{aspect-ratio:1;border:1.5px solid var(--border-2);border-radius:9px;background:var(--surface);font-weight:800;font-size:14px;color:var(--text);position:relative;display:flex;align-items:center;justify-content:center}
+.pal-btn:hover{border-color:var(--primary)}
+.pal-btn.cur{box-shadow:0 0 0 3px var(--primary-soft);border-color:var(--primary)}
+.pal-btn.answered{background:var(--green);color:#10210f;border-color:var(--green)}
+.pal-btn.notAnswered{background:var(--coral);color:#1a1206;border-color:var(--coral)}
+.pal-btn.marked,.pal-btn.markedAnswered{background:var(--violet);color:#1c1330;border-color:var(--violet)}
+.pal-btn.markedAnswered:after{content:"";position:absolute;right:3px;bottom:3px;width:8px;height:8px;border-radius:50%;background:var(--green);border:1.5px solid var(--surface)}
+.pal-btn.correct{background:var(--green);color:#10210f;border-color:var(--green)}
+.pal-btn.wrong{background:var(--coral);color:#1a1206;border-color:var(--coral)}
+.pal-btn.partial{background:var(--amber);color:#1a1206;border-color:var(--amber)}
+.pal-btn.unattempted{background:var(--surface-2);color:var(--muted)}
+.side-foot{padding:12px 16px;border-top:1px solid var(--border)}
+.side-foot .btn{width:100%;justify-content:center}
+
+/* results */
+.score-hero{background:linear-gradient(135deg,#d4791f,#eaa53d 60%,#f2c25a);color:#241402;border-radius:18px;padding:30px;text-align:center;box-shadow:var(--shadow)}
+.score-hero .big{font-size:54px;font-weight:900;line-height:1}
+.score-hero .sub{opacity:.85;font-size:16px;margin-top:6px;font-weight:600}
+.score-hero .pct{display:inline-block;margin-top:14px;background:rgba(36,20,2,.16);padding:7px 18px;border-radius:999px;font-weight:800;font-size:17px}
+.res-quick{display:grid;grid-template-columns:repeat(auto-fit,minmax(116px,1fr));gap:12px;margin-top:18px}
+.qstat{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px;text-align:center;box-shadow:var(--shadow)}
+.qstat .n{font-size:25px;font-weight:800}
+.qstat .l{font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+.qstat.g .n{color:var(--green)} .qstat.r .n{color:var(--coral)} .qstat.a .n{color:var(--amber)} .qstat.m .n{color:var(--muted)} .qstat.p .n{color:var(--primary)}
+.res-table{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px;background:var(--surface);border-radius:12px;overflow:hidden;box-shadow:var(--shadow)}
+.res-table th{background:var(--surface-2);text-align:center;padding:11px 9px;font-size:12px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted)}
+.res-table th:first-child,.res-table td:first-child{text-align:left}
+.res-table td{padding:10px 9px;text-align:center;border-top:1px solid var(--border)}
+.res-table tr.dropped{opacity:.45}
+.res-table td.sc{font-weight:800}
+.qtab-wrap{max-height:430px;overflow:auto;border:1px solid var(--border);border-radius:12px;margin-top:8px;box-shadow:var(--shadow)}
+.qtab{width:100%;border-collapse:collapse;font-size:13px;background:var(--surface)}
+.qtab th{position:sticky;top:0;background:var(--surface-3);padding:9px 8px;font-size:11px;text-transform:uppercase;letter-spacing:.3px;color:var(--muted);text-align:center;z-index:1}
+.qtab td{padding:8px;border-top:1px solid var(--border);text-align:center}
+.qtab td.l{text-align:left}
+.qtab .st{font-weight:800;border-radius:5px;padding:2px 7px;font-size:11px}
+.qtab .st.correct{background:var(--green-soft);color:var(--green)}
+.qtab .st.wrong{background:var(--coral-soft);color:var(--coral)}
+.qtab .st.partial{background:var(--amber-soft);color:var(--amber)}
+.qtab .st.unattempted{background:var(--surface-2);color:var(--muted)}
+.section-title{font-size:20px;font-weight:800;margin:26px 0 8px}
+.tag-counted{font-size:10.5px;background:var(--green-soft);color:var(--green);font-weight:800;padding:2px 7px;border-radius:5px;margin-left:6px}
+.tag-dropped{font-size:10.5px;background:var(--surface-2);color:var(--muted);font-weight:800;padding:2px 7px;border-radius:5px;margin-left:6px}
+
+.modal-bg{position:fixed;inset:0;background:rgba(10,7,3,.62);display:none;align-items:center;justify-content:center;z-index:50;padding:18px}
+.modal-bg.show{display:flex}
+.modal{background:var(--surface);border-radius:16px;box-shadow:var(--shadow);max-width:440px;width:100%;padding:24px;border:1px solid var(--border)}
+.modal h3{margin:0 0 6px;font-size:21px}
+.modal p{color:var(--muted);margin:0 0 16px}
+.modal .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:18px}
+.modal .mstat{background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center}
+.modal .mstat b{font-size:18px}
+.modal-actions{display:flex;gap:10px;justify-content:flex-end}
+
+.foot{font-size:13px;text-align:center;margin-top:18px;color:var(--faint)}
+.theme-toggle{font-size:18px}
+
+@media (max-width:860px){
+  .test-body{grid-template-columns:1fr}
+  .side{position:fixed;top:0;right:0;height:100vh;width:284px;z-index:40;transform:translateX(100%);transition:transform .22s;box-shadow:-8px 0 30px rgba(0,0,0,.4)}
+  .side.open{transform:translateX(0)}
+  .side-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:39;display:none}
+  .side-backdrop.show{display:block}
+  .q-pane{padding:18px 16px}
+  .brand h1{font-size:31px}
+}
+@media (min-width:861px){ #palToggle{display:none} .side-backdrop{display:none!important} }
+</style>
+</head>
+<body>
+
+<!-- ============ EMBEDDED SAMPLE (so "Try a sample" works offline) ============ -->
+<script type="text/plain" id="sample-tex">
+% ICARUS sample paper — write your own with the same commands.
+\testtitle{ICARUS Sample Mock}
+\testsubtitle{Demo Paper}
+\duration{30}
+\marks{4}
+\negative{1}
+% \bestof{3}   % optional: score only the best N sections (NEST-style)
+
+\begin{instructions}
+Welcome! $+4$ for a correct answer, $-1$ for a wrong MCQ answer. \\
+Numerical (NAT) questions have no negative marking. \\
+Questions and options are shuffled each attempt.
+\end{instructions}
+
+\section[marks=4, negative=1]{Physics}
+
+\question
+A particle moves with velocity $v(t) = 3t^2 - 2t$ (m/s). Its acceleration at $t = 2\,\text{s}$ is
+\option $6\ \text{m/s}^2$
+\option* $10\ \text{m/s}^2$
+\option $8\ \text{m/s}^2$
+\option $4\ \text{m/s}^2$
+\begin{solution}$a = dv/dt = 6t-2$; at $t=2$, $a=10\ \text{m/s}^2$.\end{solution}
+
+\question[type=nat, answer=9.8, tol=0.2]
+A body is dropped from rest. With $g=9.8\ \text{m/s}^2$, its speed (m/s) after $1\,\text{s}$?
+\begin{solution}$v=gt=9.8\ \text{m/s}$.\end{solution}
+
+\question[type=msq]
+Which of these are vector quantities?
+\option* Velocity
+\option* Acceleration
+\option Speed
+\option Temperature
+
+\section{Chemistry}
+\question
+Hybridisation of the central atom in $\text{BF}_3$ is
+\option $sp$
+\option* $sp^2$
+\option $sp^3$
+\option $sp^3d$
+
+\question
+Which species has the highest first ionisation enthalpy?
+\option Na
+\option Mg
+\option* Ar
+\option Cl
+
+\section{Mathematics}
+\question
+$\displaystyle\lim_{x\to 0}\frac{\sin 5x}{x} =$
+\option $1$
+\option* $5$
+\option $0$
+\option $\tfrac15$
+
+\question[type=nat, answer=2]
+If $\log_2 x = 1$, then $x = ?$
+
+\section{Biology}
+\question
+The powerhouse of the cell is the
+\option Nucleus
+\option* Mitochondrion
+\option Ribosome
+\option Golgi apparatus
+
+\question
+Which base occurs in RNA but not DNA?
+\option Adenine
+\option Guanine
+\option* Uracil
+\option Cytosine
+</script>
+
+<!-- ===================== RESULTS .tex TEMPLATE ===================== -->
+<script type="text/plain" id="tex-template">
+\documentclass[11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=0.85in]{geometry}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{amsmath,amssymb}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\definecolor{okc}{HTML}{2E7D32}
+\definecolor{badc}{HTML}{B5561E}
+\definecolor{hd}{HTML}{8A5A12}
+\renewcommand{\arraystretch}{1.28}
+\setlength{\parindent}{0pt}
+\newcommand{\ok}{\textcolor{okc}{\textbf{correct}}}
+\newcommand{\bad}{\textcolor{badc}{\textbf{wrong}}}
+\begin{document}
+\begin{center}
+{\LARGE\textbf{ICARUS Mock Test {\textemdash} Results Report}}\\[5pt]
+{\large %%TITLE%%}\\[3pt]
+{\small Generated %%DATE%%}
+\end{center}
+\vspace{6pt}
+\section*{Summary}
+%%SUMMARY%%
+\section*{Section-wise breakdown}
+%%SECTIONS%%
+\section*{Per-question summary}
+{\small Answers/options are shown in the order presented during the test (after shuffling).}\\[4pt]
+%%QTABLE%%
+\section*{Detailed question log}
+%%DETAIL%%
+\end{document}
+</script>
+
+<!-- ===================== UPLOAD SCREEN ===================== -->
+<section id="screen-upload" class="screen active">
+  <div class="wrap">
+    <div style="display:flex;justify-content:flex-end">
+      <button class="icon-btn theme-toggle" id="themeBtn" title="Toggle theme">☀️</button>
+    </div>
+    <div class="brand">
+      <div class="sun"></div>
+      <h1>ICARUS</h1>
+      <p class="tag">Drop a <code>.tex</code> or <code>.pdf</code> paper and fly straight into a timed, exam-style mock test — shuffled, auto-graded, with a full <code>.tex</code> results report.</p>
+      <div class="badge-row">
+        <span class="pill">IAT</span><span class="pill">NEST</span><span class="pill">Timed CBT</span><span class="pill">Shuffled</span><span class="pill">Section-wise</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="drop" id="drop">
+        <div class="ic">🪶</div>
+        <h3>Drop your <code>.tex</code> or <code>.pdf</code> here</h3>
+        <p>or choose a file from your computer</p>
+        <div class="row">
+          <button class="btn primary" id="pickBtn">Choose file</button>
+          <button class="btn" id="sampleBtn">Try a sample test</button>
+        </div>
+        <input type="file" id="fileInput" accept=".tex,.txt,.pdf" style="display:none" />
+        <div id="pdfStatus" class="small muted" style="margin-top:12px"></div>
+      </div>
+
+      <div id="uploadErr"></div>
+
+      <details class="fmt" id="pasteWrap">
+        <summary>Paste / edit a test</summary>
+        <div class="fmt-body">
+          <div id="pasteBanner"></div>
+          <textarea class="paste" id="pasteArea" placeholder="Paste your .tex test here, or import a PDF above to get an editable draft..."></textarea>
+          <div class="row" style="justify-content:flex-start;margin-top:10px">
+            <button class="btn primary sm" id="loadPasteBtn">Load this test</button>
+          </div>
+        </div>
+      </details>
+
+      <details class="fmt">
+        <summary>Question format guide (write your own paper)</summary>
+        <div class="fmt-body">
+          <p class="small muted">Plain text. Lines starting with <code>%</code> are comments. Maths is normal LaTeX in <code>$ … $</code>.</p>
+          <table class="cmd-table">
+            <tr><td>\testtitle{...}</td><td>Test name.</td></tr>
+            <tr><td>\duration{180}</td><td>Total time in <b>minutes</b>.</td></tr>
+            <tr><td>\marks{4} \negative{1}</td><td>Default marks / penalty.</td></tr>
+            <tr><td>\bestof{3}</td><td>Optional — count only the best N sections.</td></tr>
+            <tr><td>\section{Physics}</td><td>Start a section. <code>\section[marks=4, negative=1]{...}</code> sets its marking.</td></tr>
+            <tr><td>\question[...]</td><td>Start a question. Attrs: <code>type=mcq|msq|nat</code>, <code>marks=</code>, <code>negative=</code>, <code>answer=</code>+<code>tol=</code> (nat), <code>partial</code> (msq).</td></tr>
+            <tr><td>\option ...</td><td>A wrong option.</td></tr>
+            <tr><td>\option* ...</td><td>A <b>correct</b> option (several <code>*</code> = MSQ).</td></tr>
+            <tr><td>\begin{solution}…\end{solution}</td><td>Worked solution (shown in review).</td></tr>
+            <tr><td>\includegraphics{URL}</td><td>Figure from a web image URL.</td></tr>
+          </table>
+          <div class="row" style="justify-content:flex-start;margin-top:10px">
+            <button class="btn sm" id="dlTemplateBtn">⬇ Download sample .tex</button>
+          </div>
+        </div>
+      </details>
+    </div>
+    <p class="foot">Runs entirely in your browser — nothing is uploaded. ☼ Fly close to the sun.</p>
+  </div>
+</section>
+
+<!-- ================= INSTRUCTIONS SCREEN ================= -->
+<section id="screen-instructions" class="screen">
+  <div class="wrap">
+    <div class="card">
+      <h1 id="instTitle" style="margin:0 0 4px;font-size:27px">Test</h1>
+      <p class="muted" id="instSubtitle" style="margin:0"></p>
+      <div class="inst-grid" id="instGrid"></div>
+      <div>
+        <div class="small muted" style="text-transform:uppercase;letter-spacing:.5px;font-weight:700">Sections</div>
+        <div class="sec-list" id="instSections"></div>
+      </div>
+      <div id="instTextWrap" style="margin-top:18px">
+        <div class="small muted" style="text-transform:uppercase;letter-spacing:.5px;font-weight:700;margin-bottom:6px">Instructions</div>
+        <div class="inst-text" id="instText"></div>
+      </div>
+      <div class="toggle-row">
+        <label class="switch"><input type="checkbox" id="shuffleChk" checked><span class="slider"></span></label>
+        <div><b>Shuffle questions &amp; options</b><div class="small muted">Randomises question order within each section and the option order — different every attempt.</div></div>
+      </div>
+      <div class="legend-inline">
+        <span><i class="dot" style="background:var(--gray)"></i> Not visited</span>
+        <span><i class="dot" style="background:var(--coral)"></i> Not answered</span>
+        <span><i class="dot" style="background:var(--green)"></i> Answered</span>
+        <span><i class="dot" style="background:var(--violet)"></i> Marked</span>
+      </div>
+      <div class="row" style="justify-content:space-between;margin-top:22px">
+        <button class="btn ghost" id="backToUpload">← Choose another file</button>
+        <button class="btn primary" id="startBtn">Start Test →</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== TEST SCREEN ===================== -->
+<section id="screen-test" class="screen">
+  <div class="test-head">
+    <span class="logo">ICARUS</span>
+    <div class="title" id="testHeadTitle">Test</div>
+    <div class="timer" id="timer">--:--</div>
+    <button class="icon-btn theme-toggle" id="themeBtn2" title="Toggle theme">☀️</button>
+    <button class="icon-btn" id="palToggle" title="Question palette">☰</button>
+    <button class="btn warm sm" id="submitBtn">Submit</button>
+  </div>
+  <div class="sec-tabs" id="secTabs"></div>
+  <div class="test-body">
+    <div class="q-pane"><div class="q-pane-inner" id="qPane"></div></div>
+    <aside class="side" id="side">
+      <div class="side-head">
+        <div class="legend">
+          <span><i class="dot" style="background:var(--green)"></i> Answered</span>
+          <span><i class="dot" style="background:var(--coral)"></i> Not answered</span>
+          <span><i class="dot" style="background:var(--violet)"></i> Marked</span>
+          <span><i class="dot" style="background:var(--surface-2);border:1px solid var(--border-2)"></i> Not visited</span>
+        </div>
+      </div>
+      <div class="pal-scroll" id="palScroll"></div>
+      <div class="side-foot"><button class="btn warm" id="submitBtn2">Submit Test</button></div>
+    </aside>
+    <div class="side-backdrop" id="sideBackdrop"></div>
+  </div>
+</section>
+
+<!-- ==================== RESULTS SCREEN ==================== -->
+<section id="screen-results" class="screen">
+  <div class="wrap">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <h1 style="font-size:26px;margin:6px 0"><span style="color:var(--primary);letter-spacing:2px">ICARUS</span> · Results</h1>
+      <button class="icon-btn theme-toggle" id="themeBtn3" title="Toggle theme">☀️</button>
+    </div>
+    <div class="score-hero" id="scoreHero"></div>
+    <div class="res-quick" id="resQuick"></div>
+
+    <div class="section-title">Section-wise breakdown</div>
+    <div style="overflow-x:auto"><table class="res-table" id="resTable"></table></div>
+    <div id="bestofNote"></div>
+
+    <div class="section-title">Every question — your full log</div>
+    <div class="qtab-wrap"><table class="qtab" id="qTable"></table></div>
+
+    <div class="section-title">Download your data</div>
+    <div class="row" style="justify-content:flex-start;margin:6px 0 4px">
+      <button class="btn primary" id="dlTexBtn">⬇ Results report (.tex)</button>
+      <button class="btn" id="dlJsonBtn">⬇ Raw data (.json)</button>
+      <button class="btn" id="reviewBtn">📖 Review answers &amp; solutions</button>
+    </div>
+    <div class="row" style="justify-content:flex-start;margin:14px 0 24px">
+      <button class="btn" id="retakeBtn">↺ Retake (reshuffled)</button>
+      <button class="btn" id="newTestBtn">＋ Load a different test</button>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== SUBMIT MODAL ==================== -->
+<div class="modal-bg" id="modalBg">
+  <div class="modal">
+    <h3>Submit the test?</h3>
+    <p>You can review answers afterwards, but cannot change them.</p>
+    <div class="grid2" id="modalStats"></div>
+    <div class="modal-actions">
+      <button class="btn ghost" id="modalCancel">Keep working</button>
+      <button class="btn warm" id="modalConfirm">Submit now</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+if(window.pdfjsLib){ try{ pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js'; }catch(e){} }
+
+/* ===================== state ===================== */
+let TEST=null, FLAT=[], SEC=[], CUR=0;
+let ANS={}, MARK={}, VISIT={}, TIME={}, VIS={};
+let navIndex=null, navTs=0;
+let timerId=null, remaining=0, startedAt=0, REVIEW=false, RESULTS=null, SHUFFLED=true;
+
+function show(id){ $$('.screen').forEach(s=>s.classList.remove('active')); $('#'+id).classList.add('active'); }
+
+/* ===================== theme ===================== */
+function applyTheme(t){ document.documentElement.dataset.theme=t; try{localStorage.setItem('icarus-theme',t);}catch(e){}
+  $$('.theme-toggle').forEach(b=>b.textContent = t==='dark'?'☀️':'🌙'); }
+function toggleTheme(){ applyTheme(document.documentElement.dataset.theme==='dark'?'light':'dark'); }
+(function(){ let t='dark'; try{t=localStorage.getItem('icarus-theme')||'dark';}catch(e){} applyTheme(t); })();
+
+/* ===================== MathJax ===================== */
+function typeset(el){ if(window.MathJax && MathJax.startup && MathJax.startup.promise){
+  MathJax.startup.promise = MathJax.startup.promise.then(()=>MathJax.typesetPromise(el?[el]:undefined)).catch(e=>console.warn(e)); } }
+
+/* ===================== rich text (math-aware) ===================== */
+function escapeHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function renderRich(raw, block){
+  if(raw==null) raw='';
+  let s = escapeHtml(raw);
+  s = s.replace(/\\includegraphics(?:\[[^\]]*\])?\{([^}]*)\}/g,'<img class="q-img" src="$1" alt="figure" loading="lazy">');
+  let out='', i=0, n=s.length, math=null;
+  const PARA='@@PARA@@';
+  while(i<n){
+    if(!math){
+      if(s.startsWith('$$',i)){ math='$$'; out+='$$'; i+=2; continue; }
+      if(s.startsWith('\\[',i)){ math='\\]'; out+='\\['; i+=2; continue; }
+      if(s.startsWith('\\(',i)){ math='\\)'; out+='\\('; i+=2; continue; }
+      if(s[i]==='$'){ math='$'; out+='$'; i++; continue; }
+      if(s.startsWith('\\\\',i)){ out+='<br>'; i+=2; continue; }
+      if(s[i]==='\n'){ let j=i; while(j<n && (s[j]==='\n'||s[j]===' '||s[j]==='\t')) j++;
+        const nl=(s.slice(i,j).match(/\n/g)||[]).length; out += nl>=2 ? PARA : ' '; i=j; continue; }
+      out+=s[i]; i++;
+    } else { if(s.startsWith(math,i)){ out+=math; i+=math.length; math=null; continue; } out+=s[i]; i++; }
+  }
+  out=out.trim();
+  if(block){ const parts=out.split(PARA).filter(p=>p.trim()!==''); return parts.map(p=>'<p>'+p+'</p>').join('')||'<p></p>'; }
+  return out.split(PARA).join('<br>');
+}
+
+/* ===================== parser ===================== */
+function stripComment(line){ let out=''; for(let i=0;i<line.length;i++){ if(line[i]==='%' && line[i-1]!=='\\') break; out+=line[i]; } return out; }
+function parseAttrs(str){ const a={}; if(!str) return a; str=str.replace(/^\[/,'').replace(/\]$/,'');
+  str.split(',').forEach(part=>{ part=part.trim(); if(!part) return; const eq=part.indexOf('=');
+    if(eq===-1) a[part.toLowerCase()]=true; else a[part.slice(0,eq).trim().toLowerCase()]=part.slice(eq+1).trim(); }); return a; }
+function num(v,def){ const n=parseFloat(v); return isNaN(n)?def:n; }
+
+function parseTest(src){
+  const cfg={title:'Mock Test',subtitle:'',duration:180,marks:4,negative:1,bestof:null,instructions:''};
+  const sections=[]; let curSection=null, curQuestion=null, env=null, buf=[]; const warnings=[];
+  function ensureSection(){ if(!curSection){ curSection={name:'General',attrs:{},questions:[]}; sections.push(curSection); } }
+  function pushQuestion(){ if(curQuestion){ ensureSection(); curSection.questions.push(curQuestion); curQuestion=null; } }
+  const lines = src.split(/\r?\n/);
+  for(let raw of lines){
+    const line = stripComment(raw); const t=line.trim();
+    if(env){
+      const endRe=new RegExp('\\\\end\\{'+env+'\\}');
+      if(endRe.test(line)){ const before=line.split(endRe)[0]; if(before.trim()) buf.push(before);
+        const text=buf.join('\n').trim();
+        if(env==='instructions') cfg.instructions=text; else if(env==='solution' && curQuestion) curQuestion.solution=text;
+        env=null; buf=[]; }
+      else buf.push(line);
+      continue;
+    }
+    if(t===''){ if(curQuestion) curQuestion.body+='\n'; continue; }
+    let m;
+    if((m=t.match(/^\\begin\{(instructions|solution)\}([\s\S]*?)\\end\{\1\}\s*$/))){
+      if(m[1]==='instructions') cfg.instructions=m[2].trim(); else if(m[1]==='solution' && curQuestion) curQuestion.solution=m[2].trim();
+      continue; }
+    if((m=t.match(/^\\begin\{(instructions|solution)\}(.*)$/))){ env=m[1]; buf=[]; if(m[2].trim()) buf.push(m[2]); continue; }
+    if((m=t.match(/^\\testtitle\{([\s\S]*)\}\s*$/))){ cfg.title=m[1].trim(); continue; }
+    if((m=t.match(/^\\testsubtitle\{([\s\S]*)\}\s*$/))){ cfg.subtitle=m[1].trim(); continue; }
+    if((m=t.match(/^\\duration\{([^}]*)\}/))){ cfg.duration=num(m[1],180); continue; }
+    if((m=t.match(/^\\marks\{([^}]*)\}/))){ cfg.marks=num(m[1],4); continue; }
+    if((m=t.match(/^\\negative\{([^}]*)\}/))){ cfg.negative=num(m[1],1); continue; }
+    if((m=t.match(/^\\bestof\{([^}]*)\}/))){ cfg.bestof=parseInt(m[1],10)||null; continue; }
+    if((m=t.match(/^\\section(\[[^\]]*\])?\{([\s\S]*)\}\s*$/))){ pushQuestion();
+      curSection={name:m[2].trim(),attrs:parseAttrs(m[1]),questions:[]}; sections.push(curSection); continue; }
+    if((m=t.match(/^\\question(\[[^\]]*\])?\s*([\s\S]*)$/))){ pushQuestion();
+      curQuestion={attrs:parseAttrs(m[1]),body:(m[2]||'').trim(),options:[],solution:''}; continue; }
+    if((m=t.match(/^\\option(\*)?\s*([\s\S]*)$/))){ if(!curQuestion){ warnings.push('An \\option appeared before any \\question.'); continue; }
+      curQuestion.options.push({correct:!!m[1],text:m[2].trim()}); continue; }
+    if(/^\\(documentclass|usepackage|begin\{document\}|end\{document\}|maketitle|title|author|date)\b/.test(t)) continue;
+    if(curQuestion){ curQuestion.body += (curQuestion.body?'\n':'') + line; }
+  }
+  pushQuestion();
+  const flat=[]; const secMeta=[]; let qserial=0;
+  sections.forEach(sec=>{
+    const meta={name:sec.name, qIndices:[]};
+    sec.questions.forEach(q=>{
+      const a=q.attrs, sa=sec.attrs; let type=(a.type||'').toLowerCase();
+      const correctIdx=[]; q.options.forEach((o,i)=>{ if(o.correct) correctIdx.push(i); });
+      if(!type){ if(q.options.length===0) type='nat'; else type=correctIdx.length>1?'msq':'mcq'; }
+      const marks=num(a.marks,num(sa.marks,cfg.marks));
+      let negative; if(type==='nat') negative=(a.negative!==undefined)?num(a.negative,0):0;
+        else if(a.negative!==undefined) negative=num(a.negative,0);
+        else if(sa.negative!==undefined) negative=num(sa.negative,0); else negative=cfg.negative;
+      qserial++;
+      const item={ qid:'Q'+qserial, type, marks, negative, body:q.body.trim(), options:q.options.slice(),
+        correctIdx, solution:q.solution||'', sectionName:sec.name,
+        answer:a.answer!==undefined?parseFloat(a.answer):null, tol:num(a.tol,0),
+        partial:!!a.partial, partialMarks:num(a.partialmarks,1) };
+      if(type==='mcq' && correctIdx.length===0) warnings.push('An MCQ in "'+sec.name+'" has no \\option* correct answer.');
+      if(type==='msq' && correctIdx.length===0) warnings.push('An MSQ in "'+sec.name+'" has no correct option.');
+      if(type==='nat' && (item.answer===null||isNaN(item.answer))) warnings.push('A NAT question in "'+sec.name+'" is missing answer=.');
+      meta.qIndices.push(flat.length); flat.push(item);
+    });
+    if(meta.qIndices.length) secMeta.push(meta);
+  });
+  return {cfg, flat, secMeta, warnings, total:flat.length};
+}
+
+/* ===================== shuffle ===================== */
+function shuffleArr(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); const t=a[i]; a[i]=a[j]; a[j]=t; } return a; }
+function applyShuffle(doShuffle){
+  SEC.forEach(s=>{
+    const start=s.qIndices[0];
+    if(doShuffle){ const block=s.qIndices.map(i=>FLAT[i]); shuffleArr(block); block.forEach((q,k)=>{ FLAT[start+k]=q; }); }
+    s.qIndices.forEach(i=>{ const q=FLAT[i];
+      if(doShuffle && q.options.length>1) shuffleArr(q.options);
+      q.correctIdx=[]; q.options.forEach((o,k)=>{ if(o.correct) q.correctIdx.push(k); }); });
+  });
+}
+
+/* ===================== load / start ===================== */
+function loadFromText(src){
+  const parsed=parseTest(src);
+  if(parsed.total===0){ showUploadError('No questions found. Each question starts with <code>\\question</code>; add at least one <code>\\section{...}</code>.'); return false; }
+  TEST=parsed.cfg; FLAT=parsed.flat; SEC=parsed.secMeta;
+  ANS={};MARK={};VISIT={};TIME={};VIS={};CUR=0;REVIEW=false;RESULTS=null;
+  buildInstructions(parsed); show('screen-instructions'); window.scrollTo(0,0); return true;
+}
+function showUploadError(html){ $('#uploadErr').innerHTML='<div class="err">⚠ '+html+'</div>'; }
+function clearUploadError(){ $('#uploadErr').innerHTML=''; }
+
+function buildInstructions(parsed){
+  $('#instTitle').textContent=TEST.title; $('#instSubtitle').textContent=TEST.subtitle||'';
+  const totalMarks=FLAT.reduce((s,q)=>s+q.marks,0);
+  const grid=[['Questions',FLAT.length],['Sections',SEC.length],['Total marks',totalMarks],['Duration',TEST.duration+' min']];
+  if(TEST.bestof) grid.push(['Best of',TEST.bestof+' sections']);
+  $('#instGrid').innerHTML=grid.map(g=>`<div class="stat"><div class="n">${g[1]}</div><div class="l">${g[0]}</div></div>`).join('');
+  $('#instSections').innerHTML=SEC.map(s=>`<span class="sec-chip">${escapeHtml(s.name)} · ${s.qIndices.length}Q</span>`).join('');
+  if(TEST.instructions && TEST.instructions.trim()){ $('#instTextWrap').style.display=''; $('#instText').innerHTML=renderRich(TEST.instructions,true); typeset($('#instText')); }
+  else $('#instTextWrap').style.display='none';
+  const old=$('#instWarn'); if(old) old.remove();
+  if(parsed.warnings.length){ const w=document.createElement('div'); w.id='instWarn'; w.className='note';
+    w.innerHTML='<b>Heads up:</b> '+parsed.warnings.slice(0,6).map(escapeHtml).join('<br>'); $('#instText').after(w); }
+}
+
+function startTest(){
+  SHUFFLED = $('#shuffleChk').checked;
+  applyShuffle(SHUFFLED);
+  ANS={};MARK={};VISIT={};TIME={};VIS={}; navIndex=null; CUR=0; REVIEW=false;
+  show('screen-test');
+  $('#testHeadTitle').textContent=TEST.title+(TEST.subtitle?(' · '+TEST.subtitle):'');
+  buildTabs(); buildPalette(); renderQuestion();
+  startTimer(TEST.duration*60); startedAt=Date.now();
+  window.addEventListener('beforeunload', beforeUnload);
+}
+function beforeUnload(e){ if(!REVIEW && $('#screen-test').classList.contains('active')){ e.preventDefault(); e.returnValue=''; } }
+
+/* ===================== timer ===================== */
+function fmtTime(sec){ sec=Math.max(0,Math.round(sec)); const h=Math.floor(sec/3600),m=Math.floor((sec%3600)/60),s=sec%60;
+  const p=x=>String(x).padStart(2,'0'); return (h>0?h+':':'')+p(m)+':'+p(s); }
+function fmtClock(sec){ sec=Math.max(0,Math.round(sec)); const m=Math.floor(sec/60),s=sec%60; return m+':'+String(s).padStart(2,'0'); }
+function startTimer(seconds){ remaining=seconds; if(timerId) clearInterval(timerId); updateTimerUI();
+  timerId=setInterval(()=>{ remaining--; updateTimerUI(); if(remaining<=0){ clearInterval(timerId); timerId=null; finishTest(true); } },1000); }
+function updateTimerUI(){ const el=$('#timer'); el.textContent=fmtTime(remaining); el.classList.toggle('warn', remaining<=300); }
+
+/* ===================== tabs / palette ===================== */
+function buildTabs(){ $('#secTabs').innerHTML=SEC.map((s,i)=>`<button class="sec-tab" data-sec="${i}">${escapeHtml(s.name)}</button>`).join('');
+  $$('#secTabs .sec-tab').forEach(b=>b.onclick=()=>{ CUR=SEC[+b.dataset.sec].qIndices[0]; renderQuestion(); }); }
+function currentSectionIndex(){ for(let i=0;i<SEC.length;i++){ if(SEC[i].qIndices.includes(CUR)) return i; } return 0; }
+function hasAnswer(i){ const q=FLAT[i], a=ANS[i];
+  if(q.type==='nat') return a!=null && String(a).trim()!=='';
+  if(q.type==='msq') return Array.isArray(a) && a.length>0; return a!=null; }
+function statusOf(i){ if(REVIEW) return RESULTS.perQ[i].status;
+  if(!VISIT[i]) return 'notVisited'; const ans=hasAnswer(i);
+  if(MARK[i]) return ans?'markedAnswered':'marked'; return ans?'answered':'notAnswered'; }
+function buildPalette(){ let html='';
+  SEC.forEach(s=>{ html+=`<div class="pal-sec-name">${escapeHtml(s.name)}</div><div class="pal-grid">`;
+    s.qIndices.forEach((gi,k)=>{ html+=`<button class="pal-btn" data-i="${gi}">${k+1}</button>`; }); html+=`</div>`; });
+  $('#palScroll').innerHTML=html;
+  $$('#palScroll .pal-btn').forEach(b=>b.onclick=()=>{ CUR=+b.dataset.i; renderQuestion(); closeSide(); }); refreshPalette(); }
+function refreshPalette(){ $$('#palScroll .pal-btn').forEach(b=>{ const i=+b.dataset.i; b.className='pal-btn '+statusOf(i)+(i===CUR?' cur':''); });
+  const si=currentSectionIndex(); $$('#secTabs .sec-tab').forEach((t,k)=>t.classList.toggle('active',k===si)); }
+
+/* ===================== render question ===================== */
+function letter(i){ return String.fromCharCode(65+i); }
+function isSelected(i,idx){ const q=FLAT[i], a=ANS[i]; if(q.type==='msq') return Array.isArray(a)&&a.includes(idx); return a===idx; }
+function renderQuestion(){
+  if(!REVIEW){ const now=Date.now(); if(navIndex!=null) TIME[navIndex]=(TIME[navIndex]||0)+(now-navTs)/1000;
+    if(navIndex!==CUR) VIS[CUR]=(VIS[CUR]||0)+1; navIndex=CUR; navTs=now; }
+  VISIT[CUR]=true;
+  const q=FLAT[CUR], si=currentSectionIndex(), within=SEC[si].qIndices.indexOf(CUR)+1;
+  const tagClass=q.type==='msq'?'tag-msq':(q.type==='nat'?'tag-nat':'tag-mcq');
+  const marksHtml=`<span class="q-marks">+<b>${q.marks}</b>${q.negative?` &nbsp; <i>−${q.negative}</i>`:''}</span>`;
+  let html=`<div class="q-meta"><span class="q-num">${escapeHtml(q.sectionName)} — Q${within}</span>
+      <span class="q-tag ${tagClass}">${q.type.toUpperCase()}</span>${marksHtml}</div>
+      <div class="q-body">${renderRich(q.body,true)}</div>`;
+  if(q.type==='nat'){ const val=(ANS[CUR]!=null?ANS[CUR]:'');
+    html+=`<input class="nat-input" id="natInput" type="text" inputmode="decimal" placeholder="Enter a number" value="${escapeHtml(String(val))}" ${REVIEW?'disabled':''}>`;
+  } else {
+    html+='<div class="opts">';
+    q.options.forEach((o,idx)=>{ let cls='opt'; const selected=isSelected(CUR,idx);
+      if(!REVIEW && selected) cls+=' sel';
+      if(REVIEW){ if(o.correct) cls+=' correct'; else if(selected) cls+=' wrong'; }
+      html+=`<div class="${cls}" data-idx="${idx}"><span class="opt-key">${letter(idx)}</span><span class="opt-text">${renderRich(o.text,false)}</span></div>`; });
+    html+='</div>';
+  }
+  if(REVIEW){ const r=RESULTS.perQ[CUR]; let note='';
+    if(r.status==='correct') note=`<div class="review-note ok">✔ Correct &nbsp;·&nbsp; +${r.score} &nbsp;·&nbsp; ${fmtClock(TIME[CUR]||0)} spent</div>`;
+    else if(r.status==='wrong') note=`<div class="review-note bad">✘ Incorrect &nbsp;·&nbsp; ${r.score>0?'+':''}${r.score}${correctText(CUR)} &nbsp;·&nbsp; ${fmtClock(TIME[CUR]||0)} spent</div>`;
+    else if(r.status==='partial') note=`<div class="review-note" style="background:var(--amber-soft);border-color:var(--amber)">◑ Partially correct &nbsp;·&nbsp; +${r.score}${correctText(CUR)}</div>`;
+    else note=`<div class="review-note skip">○ Not attempted${correctText(CUR)} &nbsp;·&nbsp; ${fmtClock(TIME[CUR]||0)} spent</div>`;
+    html+=note;
+    if(q.solution && q.solution.trim()) html+=`<div class="sol"><h4>Solution</h4>${renderRich(q.solution,true)}</div>`;
+  }
+  html+='<div class="q-nav">';
+  if(!REVIEW){ html+=`<button class="btn ghost" id="clearBtn">Clear</button>
+      <button class="btn" id="markBtn">Mark &amp; next</button><span class="spacer"></span>
+      <button class="btn" id="prevBtn">← Prev</button><button class="btn primary" id="saveNextBtn">Save &amp; next →</button>`;
+  } else { html+=`<button class="btn" id="prevBtn">← Prev</button><span class="spacer"></span>
+      <button class="btn ghost" id="exitReviewBtn">Back to results</button><button class="btn primary" id="saveNextBtn">Next →</button>`; }
+  html+='</div>';
+  $('#qPane').innerHTML=html; typeset($('#qPane')); $('#qPane').parentElement.scrollTop=0;
+  if(q.type!=='nat' && !REVIEW) $$('#qPane .opt').forEach(el=>el.onclick=()=>selectOption(CUR,+el.dataset.idx));
+  if(q.type==='nat' && !REVIEW){ const inp=$('#natInput'); inp.oninput=()=>{ ANS[CUR]=inp.value; refreshPalette(); }; }
+  if($('#clearBtn')) $('#clearBtn').onclick=clearResponse;
+  if($('#markBtn')) $('#markBtn').onclick=()=>{ MARK[CUR]=true; goNext(); };
+  if($('#prevBtn')) $('#prevBtn').onclick=goPrev;
+  if($('#saveNextBtn')) $('#saveNextBtn').onclick=goNext;
+  if($('#exitReviewBtn')) $('#exitReviewBtn').onclick=()=>{ REVIEW=false; restoreTestChrome(); show('screen-results'); };
+  refreshPalette();
+}
+function correctText(i){ const q=FLAT[i]; if(q.type==='nat') return q.answer!=null?` &nbsp;·&nbsp; Answer: <b>${q.answer}</b>`:'';
+  const ls=q.correctIdx.map(letter).join(', '); return ls?` &nbsp;·&nbsp; Correct: <b>${ls}</b>`:''; }
+function selectOption(i,idx){ const q=FLAT[i];
+  if(q.type==='msq'){ let arr=Array.isArray(ANS[i])?ANS[i].slice():[]; const p=arr.indexOf(idx); if(p===-1) arr.push(idx); else arr.splice(p,1); ANS[i]=arr; }
+  else ANS[i]=(ANS[i]===idx)?null:idx;
+  $$('#qPane .opt').forEach(el=>el.classList.toggle('sel', isSelected(i,+el.dataset.idx))); refreshPalette(); }
+function clearResponse(){ const q=FLAT[CUR]; ANS[CUR]=q.type==='msq'?[]:(q.type==='nat'?'':null); renderQuestion(); }
+function goNext(){ if(CUR<FLAT.length-1) CUR++; renderQuestion(); }
+function goPrev(){ if(CUR>0){ CUR--; renderQuestion(); } }
+
+document.addEventListener('keydown', e=>{
+  if(!$('#screen-test').classList.contains('active')) return;
+  const tag=(e.target.tagName||'').toLowerCase(); if(tag==='input'||tag==='textarea') return;
+  const q=FLAT[CUR];
+  if(/^[1-9]$/.test(e.key) && !REVIEW && q.type!=='nat'){ const idx=+e.key-1; if(idx<q.options.length) selectOption(CUR,idx); }
+  else if(e.key==='ArrowRight') goNext(); else if(e.key==='ArrowLeft') goPrev();
+});
+
+/* ===================== submit / scoring ===================== */
+function openModal(){ let answered=0,notAnswered=0,marked=0,notVisited=0;
+  for(let i=0;i<FLAT.length;i++){ const s=statusOf(i);
+    if(s==='answered'||s==='markedAnswered') answered++; else if(s==='marked') marked++; else if(s==='notAnswered') notAnswered++; else notVisited++; }
+  $('#modalStats').innerHTML=[['Answered',answered,'var(--green)'],['Not answered',notAnswered,'var(--coral)'],
+    ['Marked',marked,'var(--violet)'],['Not visited',notVisited,'var(--muted)']]
+    .map(x=>`<div class="mstat"><span>${x[0]}</span><b style="color:${x[2]}">${x[1]}</b></div>`).join('');
+  $('#modalBg').classList.add('show'); }
+function closeModal(){ $('#modalBg').classList.remove('show'); }
+function scoreQuestion(i){ const q=FLAT[i], a=ANS[i]; let score=0,status='unattempted';
+  if(q.type==='mcq'){ if(a==null){} else if(q.options[a]&&q.options[a].correct){ score=q.marks; status='correct'; } else { score=-q.negative; status='wrong'; } }
+  else if(q.type==='nat'){ if(a==null||String(a).trim()===''){} else { const v=parseFloat(String(a).replace(',','.'));
+      if(!isNaN(v)&&q.answer!=null&&Math.abs(v-q.answer)<=q.tol){ score=q.marks; status='correct'; } else { score=-q.negative; status='wrong'; } } }
+  else if(q.type==='msq'){ const sel=Array.isArray(a)?a:[]; if(sel.length===0){} else {
+      const cs=q.correctIdx, wrong=sel.some(x=>!cs.includes(x)), gotC=sel.filter(x=>cs.includes(x)).length;
+      if(q.partial){ if(wrong){ score=-q.negative; status='wrong'; } else if(gotC===cs.length){ score=q.marks; status='correct'; } else { score=gotC*q.partialMarks; status='partial'; } }
+      else { if(wrong){ score=-q.negative; status='wrong'; } else if(gotC===cs.length){ score=q.marks; status='correct'; } else { score=0; status='partial'; } } } }
+  return {score,status}; }
+function computeResults(){
+  const perQ=[]; let attempted=0,correct=0,wrong=0,partial=0,sumTime=0;
+  FLAT.forEach((q,i)=>{ const r=scoreQuestion(i); perQ[i]=r; sumTime+=(TIME[i]||0);
+    if(r.status!=='unattempted') attempted++; if(r.status==='correct') correct++; else if(r.status==='wrong') wrong++; else if(r.status==='partial') partial++; });
+  const sections=SEC.map(s=>{ let sc=0,mx=0,att=0,cor=0,wr=0,un=0,tm=0;
+    s.qIndices.forEach(i=>{ sc+=perQ[i].score; mx+=FLAT[i].marks; tm+=(TIME[i]||0); const st=perQ[i].status;
+      if(st==='unattempted') un++; else att++; if(st==='correct') cor++; else if(st==='wrong') wr++; });
+    return {name:s.name,score:sc,max:mx,attempted:att,correct:cor,wrong:wr,unattempted:un,total:s.qIndices.length,time:tm,counted:true}; });
+  let totalScore=sections.reduce((a,s)=>a+s.score,0); const totalMax=FLAT.reduce((a,q)=>a+q.marks,0);
+  let countedMax=totalMax, finalScore=totalScore, bestof=null;
+  if(TEST.bestof && TEST.bestof<sections.length){ bestof=TEST.bestof;
+    const order=sections.map((s,idx)=>({idx,score:s.score})).sort((a,b)=>b.score-a.score);
+    const keep=new Set(order.slice(0,bestof).map(o=>o.idx)); finalScore=0; countedMax=0;
+    sections.forEach((s,idx)=>{ s.counted=keep.has(idx); if(s.counted){ finalScore+=s.score; countedMax+=s.max; } }); }
+  return {perQ,sections,attempted,correct,wrong,partial,totalScore,totalMax,finalScore,countedMax,bestof,
+    timeTaken:TEST.duration*60-remaining, sumTime}; }
+function finishTest(auto){ if(timerId){ clearInterval(timerId); timerId=null; }
+  if(navIndex!=null){ TIME[navIndex]=(TIME[navIndex]||0)+(Date.now()-navTs)/1000; navIndex=null; }
+  closeModal(); window.removeEventListener('beforeunload', beforeUnload);
+  RESULTS=computeResults(); renderResults(auto); show('screen-results'); window.scrollTo(0,0); }
+
+/* ===================== results UI ===================== */
+function ansLetters(i){ const q=FLAT[i], a=ANS[i];
+  if(q.type==='nat') return (a!=null&&String(a).trim()!=='')?String(a):'—';
+  if(q.type==='msq') return (Array.isArray(a)&&a.length)?a.slice().sort((x,y)=>x-y).map(letter).join(','):'—';
+  return a!=null?letter(a):'—'; }
+function correctLetters(i){ const q=FLAT[i]; if(q.type==='nat') return q.answer!=null?String(q.answer)+(q.tol?'±'+q.tol:''):'—';
+  return q.correctIdx.length?q.correctIdx.map(letter).join(','):'—'; }
+function renderResults(auto){
+  const R=RESULTS; const pct=R.countedMax>0?Math.round((R.finalScore/R.countedMax)*1000)/10:0;
+  $('#scoreHero').innerHTML=`<div class="big">${R.finalScore} <span style="font-size:26px;font-weight:700;opacity:.75">/ ${R.countedMax}</span></div>
+    <div class="sub">${escapeHtml(TEST.title)}${auto?' · time expired':''}</div>
+    <div class="pct">${pct}%  ·  ${fmtTime(R.timeTaken)} taken</div>`;
+  $('#resQuick').innerHTML=[['Attempted',R.attempted,'p'],['Correct',R.correct,'g'],['Wrong',R.wrong,'r'],
+    ['Unattempted',FLAT.length-R.attempted,'m'],['Avg/Q',fmtClock(R.attempted?R.sumTime/R.attempted:0),'a']]
+    .map(x=>`<div class="qstat ${x[2]}"><div class="n">${x[1]}</div><div class="l">${x[0]}</div></div>`).join('');
+  let rows=`<tr><th>Section</th><th>Score</th><th>Max</th><th>Correct</th><th>Wrong</th><th>Unatt.</th><th>Accuracy</th><th>Time</th></tr>`;
+  R.sections.forEach(s=>{ const acc=s.attempted>0?Math.round((s.correct/s.attempted)*100):0;
+    const tag=R.bestof?(s.counted?'<span class="tag-counted">counted</span>':'<span class="tag-dropped">dropped</span>'):'';
+    rows+=`<tr class="${R.bestof&&!s.counted?'dropped':''}"><td>${escapeHtml(s.name)}${tag}</td>
+      <td class="sc" style="color:${s.score>=0?'var(--green)':'var(--coral)'}">${s.score}</td>
+      <td>${s.max}</td><td>${s.correct}</td><td>${s.wrong}</td><td>${s.unattempted}</td><td>${acc}%</td><td>${fmtClock(s.time)}</td></tr>`; });
+  $('#resTable').innerHTML=rows;
+  $('#bestofNote').innerHTML=R.bestof?`<div class="note" style="border-color:var(--primary);border-left-color:var(--primary)">Final score counts the best <b>${R.bestof}</b> of ${R.sections.length} sections. All-sections total: <b>${R.totalScore}</b> / ${R.totalMax}.</div>`:'';
+  // per-question table
+  let qrows=`<tr><th>#</th><th>Section</th><th>Type</th><th>Your</th><th>Correct</th><th>Result</th><th>Marks</th><th>Time</th><th>Visits</th></tr>`;
+  FLAT.forEach((q,i)=>{ const r=R.perQ[i]; const within=SEC[currentSectionIndexOf(i)].qIndices.indexOf(i)+1;
+    qrows+=`<tr><td>${i+1}</td><td class="l">${escapeHtml(q.sectionName)} Q${within}</td><td>${q.type.toUpperCase()}</td>
+      <td>${ansLetters(i)}</td><td>${correctLetters(i)}</td><td><span class="st ${r.status}">${r.status}</span></td>
+      <td>${r.score>0?'+':''}${r.score}</td><td>${fmtClock(TIME[i]||0)}</td><td>${VIS[i]||0}</td></tr>`; });
+  $('#qTable').innerHTML=qrows;
+}
+function currentSectionIndexOf(i){ for(let s=0;s<SEC.length;s++){ if(SEC[s].qIndices.includes(i)) return s; } return 0; }
+
+/* ===================== review ===================== */
+function enterReview(){ REVIEW=true; show('screen-test'); $('#testHeadTitle').textContent='Review · '+TEST.title;
+  $('#timer').style.display='none'; $('#submitBtn').style.display='none';
+  $('#submitBtn2').textContent='Back to results'; $('#submitBtn2').className='btn';
+  $('#submitBtn2').onclick=()=>{ REVIEW=false; restoreTestChrome(); show('screen-results'); };
+  buildTabs(); buildPalette(); CUR=0; renderQuestion(); }
+function restoreTestChrome(){ $('#timer').style.display=''; $('#submitBtn').style.display='';
+  $('#submitBtn2').textContent='Submit Test'; $('#submitBtn2').className='btn warm'; $('#submitBtn2').onclick=openModal; }
+
+/* ===================== exports ===================== */
+function texEscapePlain(s){ return String(s==null?'':s).replace(/\\/g,'\\textbackslash{}').replace(/([&%$#_{}])/g,'\\$1').replace(/~/g,'\\textasciitilde{}').replace(/\^/g,'\\textasciicircum{}'); }
+function download(name,content,mime){ const blob=new Blob([content],{type:mime||'text/plain;charset=utf-8'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },500); }
+
+function buildResultsTex(){
+  const R=RESULTS, esc=texEscapePlain, BS='\\\\';
+  const ce=s=>esc(s).replace(/±/g,()=>'$\\pm$');   // tex-safe answer cell (handles ± in NAT)
+  const pct=R.countedMax>0?Math.round((R.finalScore/R.countedMax)*1000)/10:0;
+  // summary
+  let sum='\\begin{tabular}{@{}ll@{}}\n';
+  const srow=(k,v)=>{ sum+=esc(k)+' & '+v+' '+BS+'\n'; };
+  srow('Test', esc(TEST.title)+(TEST.subtitle?(' --- '+esc(TEST.subtitle)):''));
+  srow('Duration', TEST.duration+' min');
+  srow('Time taken', fmtClock(R.timeTaken)+' (mm:ss)');
+  srow('Final score', '\\textbf{'+R.finalScore+' / '+R.countedMax+'} ('+pct+'\\%)');
+  if(R.bestof) srow('Scoring', 'best '+R.bestof+' of '+R.sections.length+' sections (all-sections total '+R.totalScore+' / '+R.totalMax+')');
+  srow('Questions', FLAT.length);
+  srow('Attempted', R.attempted);
+  srow('Correct', R.correct);
+  srow('Incorrect', R.wrong);
+  if(R.partial) srow('Partially correct', R.partial);
+  srow('Unattempted', FLAT.length-R.attempted);
+  srow('Accuracy (of attempted)', (R.attempted?Math.round(R.correct/R.attempted*100):0)+'\\%');
+  srow('Avg time / attempted Q', fmtClock(R.attempted?R.sumTime/R.attempted:0)+' (mm:ss)');
+  srow('Shuffled', SHUFFLED?'yes (questions \\& options)':'no');
+  sum+='\\end{tabular}';
+  // sections
+  let sect='\\begin{longtable}{@{}lrrrrrrr@{}}\n\\hline\n\\textbf{Section} & \\textbf{Score} & \\textbf{Max} & \\textbf{Cor.} & \\textbf{Wr.} & \\textbf{Un.} & \\textbf{Acc.} & \\textbf{Time}'+BS+'\n\\hline\n\\endhead\n';
+  R.sections.forEach(s=>{ const acc=s.attempted?Math.round(s.correct/s.attempted*100):0;
+    sect+=esc(s.name)+(R.bestof?(s.counted?' (counted)':' (dropped)'):'')+' & '+s.score+' & '+s.max+' & '+s.correct+' & '+s.wrong+' & '+s.unattempted+' & '+acc+'\\% & '+fmtClock(s.time)+' '+BS+'\n'; });
+  sect+='\\hline\n\\end{longtable}';
+  // per-question table
+  let qt='\\begin{longtable}{@{}rllcclrrr@{}}\n\\hline\n\\textbf{\\#} & \\textbf{Section} & \\textbf{Type} & \\textbf{Your} & \\textbf{Correct} & \\textbf{Result} & \\textbf{Marks} & \\textbf{Time} & \\textbf{Vis.}'+BS+'\n\\hline\n\\endhead\n';
+  FLAT.forEach((q,i)=>{ const r=R.perQ[i]; const within=SEC[currentSectionIndexOf(i)].qIndices.indexOf(i)+1;
+    const res=r.status==='correct'?'\\ok':(r.status==='wrong'?'\\bad':(r.status==='partial'?'partial':'---'));
+    qt+=(i+1)+' & '+esc(q.sectionName)+' Q'+within+' & '+q.type.toUpperCase()+' & '+ce(ansLetters(i))+' & '+ce(correctLetters(i))+' & '+res+' & '+(r.score>0?'+':'')+r.score+' & '+fmtClock(TIME[i]||0)+' & '+(VIS[i]||0)+' '+BS+'\n'; });
+  qt+='\\hline\n\\end{longtable}';
+  // detailed log
+  let det='';
+  FLAT.forEach((q,i)=>{ const r=R.perQ[i]; const within=SEC[currentSectionIndexOf(i)].qIndices.indexOf(i)+1;
+    det+='\\subsection*{Q'+(i+1)+'. '+esc(q.sectionName)+' --- question '+within+' \\quad {\\small\\textcolor{hd}{['+q.type.toUpperCase()+', +'+q.marks+(q.negative?(' / -'+q.negative):'')+']}}}\n';
+    det+=q.body+'\n\n';
+    if(q.type==='nat'){ det+='\\textbf{Your answer:} '+ce(ansLetters(i))+' \\hfill \\textbf{Correct:} '+ce(correctLetters(i))+'\n\n'; }
+    else { det+='\\begin{enumerate}[label=(\\Alph*),leftmargin=2.4em]\n';
+      q.options.forEach((o,k)=>{ let suff=''; if(o.correct) suff+=' \\textcolor{okc}{$\\checkmark$ correct}';
+        if(isSelected(i,k)) suff+=' \\textcolor{badc}{$\\leftarrow$ your choice}';
+        det+='\\item '+o.text+suff+'\n'; });
+      det+='\\end{enumerate}\n'; }
+    const resn=r.status==='correct'?'\\ok':(r.status==='wrong'?'\\bad':(r.status==='partial'?'partially correct':'not attempted'));
+    det+='\\textbf{Result:} '+resn+' \\quad \\textbf{Marks:} '+(r.score>0?'+':'')+r.score+' \\quad \\textbf{Time on question:} '+fmtClock(TIME[i]||0)+' (mm:ss) \\quad \\textbf{Visits:} '+(VIS[i]||0)+'\n\n';
+    if(q.solution && q.solution.trim()) det+='\\textbf{Solution:} '+q.solution+'\n\n';
+    det+='\\hrulefill\n\n';
+  });
+  let tpl=$('#tex-template').textContent;
+  tpl=tpl.replace('%%TITLE%%',esc(TEST.title)+(TEST.subtitle?(' --- '+esc(TEST.subtitle)):''))
+         .replace('%%DATE%%',esc(new Date().toLocaleString()))
+         .replace('%%SUMMARY%%',sum).replace('%%SECTIONS%%',sect).replace('%%QTABLE%%',qt).replace('%%DETAIL%%',det);
+  return tpl.trim()+'\n';
+}
+function buildResultsJson(){
+  const R=RESULTS;
+  const data={ engine:'ICARUS', generatedAt:new Date().toISOString(),
+    test:{ title:TEST.title, subtitle:TEST.subtitle, durationMinutes:TEST.duration, bestof:TEST.bestof||null, shuffled:SHUFFLED },
+    totals:{ finalScore:R.finalScore, countedMax:R.countedMax, allSectionsTotal:R.totalScore, totalMax:R.totalMax,
+      percentage:R.countedMax>0?+(R.finalScore/R.countedMax*100).toFixed(2):0,
+      timeTakenSeconds:Math.round(R.timeTaken), questions:FLAT.length, attempted:R.attempted, correct:R.correct, wrong:R.wrong,
+      partial:R.partial, unattempted:FLAT.length-R.attempted, sumQuestionTimeSeconds:Math.round(R.sumTime) },
+    sections:R.sections.map(s=>({ name:s.name, score:s.score, max:s.max, correct:s.correct, wrong:s.wrong,
+      unattempted:s.unattempted, total:s.total, timeSeconds:Math.round(s.time), counted:s.counted,
+      accuracyPct:s.attempted?Math.round(s.correct/s.attempted*100):0 })),
+    questions:FLAT.map((q,i)=>{ const r=R.perQ[i]; const within=SEC[currentSectionIndexOf(i)].qIndices.indexOf(i)+1;
+      return { displayOrder:i+1, originalId:q.qid, section:q.sectionName, sectionQuestionNo:within, type:q.type,
+        marks:q.marks, negative:q.negative, body:q.body,
+        options:q.options.map((o,k)=>({ label:letter(k), text:o.text, correct:!!o.correct, chosen:isSelected(i,k) })),
+        yourAnswer:ansLetters(i), correctAnswer:correctLetters(i),
+        natValue: q.type==='nat'?(ANS[i]!=null?String(ANS[i]):null):undefined,
+        status:r.status, scoreAwarded:r.score, timeSeconds:+( (TIME[i]||0).toFixed(1) ), visits:VIS[i]||0,
+        solution:q.solution||'' }; }) };
+  return JSON.stringify(data,null,2);
+}
+function stamp(){ const d=new Date(); const p=x=>String(x).padStart(2,'0');
+  return d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes()); }
+
+/* ===================== sidebar (mobile) ===================== */
+function openSide(){ $('#side').classList.add('open'); $('#sideBackdrop').classList.add('show'); }
+function closeSide(){ $('#side').classList.remove('open'); $('#sideBackdrop').classList.remove('show'); }
+
+/* ===================== PDF import ===================== */
+async function readPdf(file){
+  if(!window.pdfjsLib) throw new Error('PDF library not loaded');
+  const buf=await file.arrayBuffer();
+  const pdf=await pdfjsLib.getDocument({data:buf}).promise;
+  let text='';
+  for(let p=1;p<=pdf.numPages;p++){ const page=await pdf.getPage(p); const c=await page.getTextContent();
+    let lastY=null, line='', lines=[];
+    c.items.forEach(it=>{ const y=it.transform[5];
+      if(lastY!==null && Math.abs(y-lastY)>3){ lines.push(line); line=''; } line+=(it.str||''); lastY=y; });
+    if(line) lines.push(line); text+=lines.join('\n')+'\n\n'; }
+  return text;
+}
+function pdfToTexDraft(text){
+  const subjects=/^(physics|chemistry|mathematics|maths|biology|general|botany|zoology)\b/i;
+  const qStart=/^\s*(?:Q\.?\s*)?(\d{1,3})\s*[).:\-]\s*(.*)$/i;
+  const optStart=/^\s*[\(\[]?\s*([a-dA-D])\s*[\)\].:]\s*(.*)$/;
+  const lines=text.split(/\r?\n/);
+  const out=[ '% ===== Imported from PDF — PLEASE VERIFY =====',
+    '% 1) Check the question/option splits below.',
+    '% 2) Mark each correct option by adding * right after \\option  (e.g. \\option* ...)',
+    '% 3) Fix the title/duration/marks if needed, then press "Load this test".',
+    '\\testtitle{Imported Paper}','\\duration{180}','\\marks{4}','\\negative{1}','' ];
+  let sawSection=false, sawQuestion=false;
+  for(let raw of lines){ const l=raw.trim(); if(!l) continue;
+    let m;
+    if(subjects.test(l) && l.length<26){ out.push(''); out.push('\\section{'+l.replace(/[{}]/g,'')+'}'); sawSection=true; sawQuestion=false; continue; }
+    if((m=l.match(optStart)) && sawQuestion){ out.push('\\option '+m[2].trim()); continue; }
+    if((m=l.match(qStart))){ out.push(''); out.push('\\question'); if(m[2] && m[2].trim()) out.push(m[2].trim()); sawQuestion=true; continue; }
+    out.push(l);  // continuation
+  }
+  if(!sawSection) out.splice(8,0,'\\section{Section 1}');
+  return out.join('\n');
+}
+async function handlePdf(file){
+  $('#pdfStatus').textContent='Extracting "'+file.name+'" …';
+  try{ const text=await readPdf(file); const draft=pdfToTexDraft(text);
+    $('#pasteArea').value=draft; $('#pasteWrap').open=true;
+    $('#pasteBanner').innerHTML='<div class="note"><b>PDF imported.</b> This is an auto-detected draft — check the split and <b>mark the correct option in each question with a <code>*</code></b> (<code>\\option* ...</code>). Then press <b>Load this test</b>.</div>';
+    $('#pdfStatus').textContent='Imported '+file.name+' — review the draft below ↓';
+    $('#pasteWrap').scrollIntoView({behavior:'smooth',block:'start'});
+  }catch(err){ console.error(err); $('#pdfStatus').textContent='';
+    showUploadError('Could not read that PDF ('+escapeHtml(err.message||'error')+'). Try exporting it as text, or use a .tex file.'); }
+}
+
+/* ===================== wiring ===================== */
+function readFile(file){ if(!file) return; clearUploadError();
+  const name=(file.name||'').toLowerCase();
+  if(name.endsWith('.pdf') || file.type==='application/pdf'){ handlePdf(file); return; }
+  const fr=new FileReader(); fr.onload=()=>{ $('#pdfStatus').textContent=''; loadFromText(String(fr.result)); };
+  fr.onerror=()=>showUploadError('Could not read that file.'); fr.readAsText(file); }
+
+$('#pickBtn').onclick=()=>$('#fileInput').click();
+$('#fileInput').onchange=e=>{ readFile(e.target.files[0]); e.target.value=''; };
+$('#sampleBtn').onclick=()=>{ clearUploadError(); loadFromText($('#sample-tex').textContent); };
+$('#loadPasteBtn').onclick=()=>{ const v=$('#pasteArea').value.trim(); if(!v){ showUploadError('Paste or import some test content first.'); return; } clearUploadError(); loadFromText(v); };
+$('#dlTemplateBtn').onclick=()=>download('icarus-template.tex',$('#sample-tex').textContent.trim()+'\n');
+const drop=$('#drop');
+['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('drag');}));
+['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('drag');}));
+drop.addEventListener('drop',e=>{ const f=e.dataTransfer.files[0]; if(f) readFile(f); });
+
+$('#startBtn').onclick=startTest;
+$('#backToUpload').onclick=()=>{ clearUploadError(); show('screen-upload'); };
+$('#submitBtn').onclick=openModal; $('#submitBtn2').onclick=openModal;
+$('#palToggle').onclick=openSide; $('#sideBackdrop').onclick=closeSide;
+$('#modalCancel').onclick=closeModal; $('#modalConfirm').onclick=()=>finishTest(false);
+$('#modalBg').onclick=e=>{ if(e.target===$('#modalBg')) closeModal(); };
+
+$('#dlTexBtn').onclick=()=>download('icarus-results-'+stamp()+'.tex', buildResultsTex());
+$('#dlJsonBtn').onclick=()=>download('icarus-results-'+stamp()+'.json', buildResultsJson(),'application/json');
+$('#reviewBtn').onclick=enterReview;
+$('#retakeBtn').onclick=()=>{ restoreTestChrome(); show('screen-instructions'); window.scrollTo(0,0); };
+$('#newTestBtn').onclick=()=>{ restoreTestChrome(); show('screen-upload'); window.scrollTo(0,0); };
+['#themeBtn','#themeBtn2','#themeBtn3'].forEach(id=>{ const b=$(id); if(b) b.onclick=toggleTheme; });
+
+if(/[?&]sample=1/.test(location.search)) loadFromText($('#sample-tex').textContent);
+</script>
+</body>
+</html>
