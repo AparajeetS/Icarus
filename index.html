@@ -166,6 +166,13 @@ textarea.paste{width:100%;min-height:170px;border:1px solid var(--border-2);bord
 .opt.correct .opt-key{background:var(--green);color:#10210f;border-color:var(--green)}
 .opt.wrong{border-color:var(--coral);background:var(--coral-soft)}
 .opt.wrong .opt-key{background:var(--coral);color:#1a1206;border-color:var(--coral)}
+.opt-text.muted{color:var(--muted);font-style:italic}
+.imgopt{align-items:center}
+.opt-img{flex:1;max-width:100%;border-radius:6px;background:#fff;border:1px solid var(--border);display:block}
+.opt-pick{flex-shrink:0;width:26px;height:26px;border-radius:50%;border:2px solid var(--border-2);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;color:var(--muted)}
+.opt.sel .opt-pick{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+.opt.correct .opt-pick{background:var(--green);color:#10210f;border-color:var(--green)}
+.opt.wrong .opt-pick{background:var(--coral);color:#1a1206;border-color:var(--coral)}
 .nat-input{font-size:18px;padding:12px 16px;border:1.5px solid var(--border-2);border-radius:11px;background:var(--surface);color:var(--text);width:260px;max-width:100%;font-family:'Cascadia Code',Consolas,monospace}
 .nat-input:focus{outline:none;border-color:var(--primary)}
 .review-note{margin-top:16px;border-radius:11px;padding:13px 16px;font-size:14.5px;border:1px solid var(--border)}
@@ -195,6 +202,7 @@ textarea.paste{width:100%;min-height:170px;border:1px solid var(--border-2);bord
 .pal-btn.wrong{background:var(--coral);color:#1a1206;border-color:var(--coral)}
 .pal-btn.partial{background:var(--amber);color:#1a1206;border-color:var(--amber)}
 .pal-btn.unattempted{background:var(--surface-2);color:var(--muted)}
+.pal-btn.ungraded{background:var(--violet-soft);color:var(--violet);border-color:var(--violet)}
 .side-foot{padding:12px 16px;border-top:1px solid var(--border)}
 .side-foot .btn{width:100%;justify-content:center}
 
@@ -224,6 +232,7 @@ textarea.paste{width:100%;min-height:170px;border:1px solid var(--border-2);bord
 .qtab .st.wrong{background:var(--coral-soft);color:var(--coral)}
 .qtab .st.partial{background:var(--amber-soft);color:var(--amber)}
 .qtab .st.unattempted{background:var(--surface-2);color:var(--muted)}
+.qtab .st.ungraded{background:var(--violet-soft);color:var(--violet)}
 .section-title{font-size:20px;font-weight:800;margin:26px 0 8px}
 .tag-counted{font-size:10.5px;background:var(--green-soft);color:var(--green);font-weight:800;padding:2px 7px;border-radius:5px;margin-left:6px}
 .tag-dropped{font-size:10.5px;background:var(--surface-2);color:var(--muted);font-weight:800;padding:2px 7px;border-radius:5px;margin-left:6px}
@@ -708,7 +717,7 @@ function applyShuffle(doShuffle){
   SEC.forEach(s=>{
     if(doShuffle && s.qIndices.length>1){ const pos=s.qIndices.slice(); const items=pos.map(i=>FLAT[i]); shuffleArr(items); pos.forEach((p,k)=>{ FLAT[p]=items[k]; }); }
     s.qIndices.forEach(i=>{ const q=FLAT[i];
-      if(doShuffle && q.options.length>1 && !q.isImage) shuffleArr(q.options);   // image MCQ letters must match the paper
+      if(doShuffle && q.options.length>1 && (!q.isImage || q.imgOptions)) shuffleArr(q.options);   // whole-image options (letters in the picture) can't shuffle
       q.correctIdx=[]; q.options.forEach((o,k)=>{ if(o.correct) q.correctIdx.push(k); }); });
   });
 }
@@ -791,18 +800,28 @@ function renderQuestion(){
       <div class="q-body">${renderRich(q.body,true)}</div>`;
   if(q.type==='nat'){ const val=(ANS[CUR]!=null?ANS[CUR]:'');
     html+=`<input class="nat-input" id="natInput" type="text" inputmode="decimal" placeholder="Enter a number" value="${escapeHtml(String(val))}" ${REVIEW?'disabled':''}>`;
+  } else if(q.imgOptions){
+    html+='<div class="opts imgopts">';
+    q.options.forEach((o,idx)=>{ let cls='opt imgopt'; const selected=isSelected(CUR,idx);
+      if(!REVIEW && selected) cls+=' sel';
+      if(REVIEW){ if(o.correct) cls+=' correct'; else if(selected) cls+=' wrong'; }
+      html+=`<div class="${cls}" data-idx="${idx}"><span class="opt-pick">${letter(idx)}</span><img class="opt-img" src="${o.optImg}"></div>`; });
+    html+='</div>';
   } else {
     html+='<div class="opts">';
     q.options.forEach((o,idx)=>{ let cls='opt'; const selected=isSelected(CUR,idx);
       if(!REVIEW && selected) cls+=' sel';
       if(REVIEW){ if(o.correct) cls+=' correct'; else if(selected) cls+=' wrong'; }
-      html+=`<div class="${cls}" data-idx="${idx}"><span class="opt-key">${letter(idx)}</span><span class="opt-text">${renderRich(o.text,false)}</span></div>`; });
+      const lab = (q.isImage && o.origLabel) ? o.origLabel : letter(idx);
+      const txt = o.text ? `<span class="opt-text">${renderRich(o.text,false)}</span>` : (q.isImage?'<span class="opt-text muted">choose this option</span>':'');
+      html+=`<div class="${cls}" data-idx="${idx}"><span class="opt-key">${lab}</span>${txt}</div>`; });
     html+='</div>';
   }
   if(REVIEW){ const r=RESULTS.perQ[CUR]; let note='';
     if(r.status==='correct') note=`<div class="review-note ok">✔ Correct &nbsp;·&nbsp; +${r.score} &nbsp;·&nbsp; ${fmtClock(TIME[CUR]||0)} spent</div>`;
     else if(r.status==='wrong') note=`<div class="review-note bad">✘ Incorrect &nbsp;·&nbsp; ${r.score>0?'+':''}${r.score}${correctText(CUR)} &nbsp;·&nbsp; ${fmtClock(TIME[CUR]||0)} spent</div>`;
     else if(r.status==='partial') note=`<div class="review-note" style="background:var(--amber-soft);border-color:var(--amber)">◑ Partially correct &nbsp;·&nbsp; +${r.score}${correctText(CUR)}</div>`;
+    else if(r.status==='ungraded') note=`<div class="review-note skip">○ Not graded (no answer key) &nbsp;·&nbsp; you chose <b>${ansLetters(CUR)}</b> &nbsp;·&nbsp; ${fmtClock(TIME[CUR]||0)} spent</div>`;
     else note=`<div class="review-note skip">○ Not attempted${correctText(CUR)} &nbsp;·&nbsp; ${fmtClock(TIME[CUR]||0)} spent</div>`;
     html+=note;
     if(q.solution && q.solution.trim()) html+=`<div class="sol"><h4>Solution</h4>${renderRich(q.solution,true)}</div>`;
@@ -825,7 +844,7 @@ function renderQuestion(){
   refreshPalette();
 }
 function correctText(i){ const q=FLAT[i]; if(q.type==='nat') return q.answer!=null?` &nbsp;·&nbsp; Answer: <b>${q.answer}</b>`:'';
-  const ls=q.correctIdx.map(letter).join(', '); return ls?` &nbsp;·&nbsp; Correct: <b>${ls}</b>`:''; }
+  const ls=q.correctIdx.map(k=>optLabel(q,k)).join(', '); return ls?` &nbsp;·&nbsp; Correct: <b>${ls}</b>`:''; }
 function selectOption(i,idx){ const q=FLAT[i];
   if(q.type==='msq'){ let arr=Array.isArray(ANS[i])?ANS[i].slice():[]; const p=arr.indexOf(idx); if(p===-1) arr.push(idx); else arr.splice(p,1); ANS[i]=arr; }
   else ANS[i]=(ANS[i]===idx)?null:idx;
@@ -852,7 +871,7 @@ function openModal(){ let answered=0,notAnswered=0,marked=0,notVisited=0;
   $('#modalBg').classList.add('show'); }
 function closeModal(){ $('#modalBg').classList.remove('show'); }
 function scoreQuestion(i){ const q=FLAT[i], a=ANS[i]; let score=0,status='unattempted';
-  if(q.type==='mcq'){ if(a==null){} else if(q.options[a]&&q.options[a].correct){ score=q.marks; status='correct'; } else { score=-q.negative; status='wrong'; } }
+  if(q.type==='mcq'){ if(a==null){} else if(!q.correctIdx||!q.correctIdx.length){ status='ungraded'; } else if(q.options[a]&&q.options[a].correct){ score=q.marks; status='correct'; } else { score=-q.negative; status='wrong'; } }
   else if(q.type==='nat'){ if(a==null||String(a).trim()===''){} else { const v=parseFloat(String(a).replace(',','.'));
       if(!isNaN(v)&&q.answer!=null&&Math.abs(v-q.answer)<=q.tol){ score=q.marks; status='correct'; } else { score=-q.negative; status='wrong'; } } }
   else if(q.type==='msq'){ const sel=Array.isArray(a)?a:[]; if(sel.length===0){} else {
@@ -882,12 +901,13 @@ function finishTest(auto){ if(timerId){ clearInterval(timerId); timerId=null; }
   RESULTS=computeResults(); renderResults(auto); show('screen-results'); window.scrollTo(0,0); }
 
 /* ===================== results UI ===================== */
+function optLabel(q,k){ const o=q.options[k]; return (o&&o.origLabel)?o.origLabel:letter(k); }  // original paper letter for shuffled image options
 function ansLetters(i){ const q=FLAT[i], a=ANS[i];
   if(q.type==='nat') return (a!=null&&String(a).trim()!=='')?String(a):'—';
-  if(q.type==='msq') return (Array.isArray(a)&&a.length)?a.slice().sort((x,y)=>x-y).map(letter).join(','):'—';
-  return a!=null?letter(a):'—'; }
+  if(q.type==='msq') return (Array.isArray(a)&&a.length)?a.slice().sort((x,y)=>x-y).map(k=>optLabel(q,k)).join(','):'—';
+  return a!=null?optLabel(q,a):'—'; }
 function correctLetters(i){ const q=FLAT[i]; if(q.type==='nat') return q.answer!=null?String(q.answer)+(q.tol?'±'+q.tol:''):'—';
-  return q.correctIdx.length?q.correctIdx.map(letter).join(','):'—'; }
+  return q.correctIdx.length?q.correctIdx.map(k=>optLabel(q,k)).join(','):'—'; }
 function renderResults(auto){
   const R=RESULTS; const pct=R.countedMax>0?Math.round((R.finalScore/R.countedMax)*1000)/10:0;
   $('#scoreHero').innerHTML=`<div class="big">${R.finalScore} <span style="font-size:26px;font-weight:700;opacity:.75">/ ${R.countedMax}</span></div>
@@ -1014,7 +1034,7 @@ function openSide(){ $('#side').classList.add('open'); $('#sideBackdrop').classL
 function closeSide(){ $('#side').classList.remove('open'); $('#sideBackdrop').classList.remove('show'); }
 
 /* ===================== PDF import (text · OCR · image questions) ===================== */
-let PDF_DOC=null, PDF_NAME='', PDF_PAGES=0, IMG_QS=null;
+let PDF_DOC=null, PDF_NAME='', PDF_PAGES=0, IMG_QS=null, IMG_UNIFORM=null;
 const Q_DELIM=/^\(?\s*(\d{1,3})\s*[.)]\s+(?=\S)/;
 const Q_PREFIX=/^\(?\s*Q(?:uestion)?[\s.:)]*(\d{1,3})\b[\s.:)]+(?=\S)/i;
 const OPT_RE=/^\(?\s*([A-Da-d1-4])\s*[).]\s+(?=\S)/;
@@ -1043,6 +1063,11 @@ async function avgChars(){ let t=0,n=Math.min(PDF_PAGES,4); for(let p=1;p<=n;p++
 function cropCanvas(cv,x,y,w,h){ x=Math.max(0,Math.round(x)); y=Math.max(0,Math.round(y)); w=Math.min(cv.width-x,Math.round(w)); h=Math.min(cv.height-y,Math.round(h));
   if(w<=0||h<=0) return cv.toDataURL('image/jpeg',0.82); const c=document.createElement('canvas'); c.width=w; c.height=h;
   c.getContext('2d').drawImage(cv,x,y,w,h,0,0,w,h); return c.toDataURL('image/jpeg',0.82); }
+// last row with ink within [y, maxBottom) — used to trim trailing whitespace so a question isn't a whole blank page
+function contentBottom(cv,x,y,w,maxBottom){ const yb=Math.min(maxBottom,cv.height); const h=yb-y; if(h<=2) return y+20;
+  let data; try{ data=cv.getContext('2d').getImageData(x,y,w,h).data; }catch(e){ return yb; }
+  for(let row=h-1;row>=0;row--){ const base=row*w*4; for(let col=0;col<w;col+=3){ const i=base+col*4;
+    if(data[i]<195||data[i+1]<195||data[i+2]<195) return y+row; } } return y+20; }
 function subjAt(pages,pg,y){ let subj='Paper';
   for(const P of pages){ if(P.p>pg.p) break; for(const ln of P.lines){ if((P.p<pg.p)||(P.p===pg.p&&ln.y<=y)){ const m=ln.text.match(SUBJ_RE); if(m&&ln.text.length<26) subj=capW(m[1]); } } } return subj; }
 function detectAnswerKey(text,n){ const re=/\b(\d{1,3})\s*[-.):]\s*([A-Da-d])(?![A-Za-z])/g; let m; const map={}; let cnt=0;
@@ -1059,71 +1084,109 @@ async function getAllText(onStatus){ const needOCR=(await avgChars())<25; const 
     lines.forEach(l=>all.push(l.text)); all.push(''); }
   return all; }
 
-async function processImageMode(colMode,onStatus){ const scale=1.7; const needOCR=(await avgChars())<25; const pages=[];
-  for(let p=1;p<=PDF_PAGES;p++){ onStatus((needOCR?'OCR':'Rendering')+' page '+p+'/'+PDF_PAGES,(p-1)/PDF_PAGES*0.9);
-    const {cv,vp,page}=await renderCanvas(p,scale); let lines;
-    if(needOCR) lines=await ocrLines(cv,fr=>onStatus('OCR page '+p+'/'+PDF_PAGES+' '+Math.round(fr*100)+'%',(p-1+fr)/PDF_PAGES*0.9));
+// Streams page-by-page (frees each canvas) so big papers don't blow memory.
+// Detects question numbers at the left margin, handles per-section number resets
+// (e.g. 1..20, then 1..20 again), and crops the stem (with diagram) + each option separately.
+async function processImageMode(colMode,onStatus){
+  const scale=1.7; const needOCR=(await avgChars())<25;
+  const questions=[]; let allText=''; let lastNum=0, secIdx=0; let curSubj=null;
+  for(let p=1;p<=PDF_PAGES;p++){
+    onStatus((needOCR?'OCR ':'Reading ')+'page '+p+'/'+PDF_PAGES, (p-1)/PDF_PAGES*0.95);
+    const {cv,vp,page}=await renderCanvas(p,scale); const W=cv.width, H=cv.height;
+    let lines;
+    if(needOCR) lines=await ocrLines(cv,fr=>onStatus('OCR page '+p+'/'+PDF_PAGES+' '+Math.round(fr*100)+'%',(p-1+fr)/PDF_PAGES*0.95));
     else lines=await textLines(page,vp);
-    pages.push({p,cv,w:cv.width,h:cv.height,lines}); }
-  onStatus('Detecting questions…',0.95);
-  let cands=[]; pages.forEach(pg=>pg.lines.forEach(ln=>{ const num=qNum(ln.text); if(num!=null) cands.push({pg,num,x:ln.x,y:ln.y,h:ln.h}); }));
-  let cols=1; if(colMode==='2') cols=2; else if(colMode==='1') cols=1; else { const W=pages[0]?pages[0].w:1000; const right=cands.filter(c=>c.x>W*0.52).length; if(cands.length>=6&&right>=cands.length*0.25) cols=2; }
-  cands.forEach(c=>{ c.col=(cols===2&&c.x>c.pg.w*0.5)?1:0; });
-  cands.sort((a,b)=>a.pg.p-b.pg.p||a.col-b.col||a.y-b.y);
-  const acc=[]; let expected=1; cands.forEach(c=>{ if(c.num===expected||c.num===expected+1){ acc.push(c); expected=c.num+1; } });
-  let questions=[];
-  const topOf=c=>needOCR?c.y:(c.y-(c.h||12));   // text-layer y is a baseline; OCR y is the line top
-  if(acc.length>=3){ for(let k=0;k<acc.length;k++){ const c=acc[k],pg=c.pg;
-      const x0=cols===2?(c.col===0?0:Math.floor(pg.w*0.5)):0, x1=cols===2?(c.col===0?Math.floor(pg.w*0.5):pg.w):pg.w;
-      const y0=Math.max(0,topOf(c)-5); let y1=pg.h; for(let j=k+1;j<acc.length;j++){ if(acc[j].pg.p===pg.p&&acc[j].col===c.col){ y1=Math.max(y0+12,topOf(acc[j])-2); break; } }
-      questions.push({section:subjAt(pages,pg,c.y),dataURL:cropCanvas(pg.cv,x0,y0,x1-x0,y1-y0),num:c.num}); } }
-  else { questions=pages.map((pg,i)=>({section:'Paper',dataURL:pg.cv.toDataURL('image/jpeg',0.82),num:i+1})); }
-  const allText=pages.map(p=>p.lines.map(l=>l.text).join('\n')).join('\n');
-  return {questions,key:detectAnswerKey(allText,questions.length),cols,needOCR,fallback:acc.length<3}; }
+    allText+=lines.map(l=>l.text).join('\n')+'\n';
+    lines.forEach(l=>{ const m=l.text.match(SUBJ_RE); if(m&&l.text.length<26) curSubj=capW(m[1]); });
+    const topOf=c=>needOCR?c.y:(c.y-(c.h||12));
+    const qcands=lines.filter(l=>{ const n=qNum(l.text); return n!=null && l.x<W*0.30; }).map(l=>({num:qNum(l.text),y:l.y,h:l.h})).sort((a,b)=>a.y-b.y);
+    const opts=lines.filter(l=>OPT_RE.test(l.text)&&qNum(l.text)==null).map(l=>({y:l.y,h:l.h,letter:((l.text.match(OPT_RE)||[])[1]||'').toUpperCase()})).sort((a,b)=>a.y-b.y);
+    for(let qi=0;qi<qcands.length;qi++){
+      const q=qcands[qi];
+      if(q.num>lastNum){ lastNum=q.num; }
+      else if(q.num<=2){ secIdx++; lastNum=q.num; }   // numbering reset = new section
+      else { continue; }                               // out-of-order number = noise, skip
+      const secName = curSubj || ('Section '+(secIdx+1));
+      const regBottom=(qi+1<qcands.length)?topOf(qcands[qi+1]):H;
+      const qOpts=opts.filter(o=>o.y>q.y && o.y<regBottom);
+      const stemTop=Math.max(0,topOf(q)-7);
+      const labels=qOpts.map(o=>o.letter).join('');
+      if(qOpts.length>=4 && /^ABCD/.test(labels)){              // clean 4-option set → crop options separately (shuffle-able)
+        const stemBot=Math.max(stemTop+14,topOf(qOpts[0])-5);
+        const gaps=[]; for(let k=1;k<qOpts.length;k++) gaps.push(qOpts[k].y-qOpts[k-1].y); gaps.sort((a,b)=>a-b);
+        const medGap=gaps.length?gaps[Math.floor(gaps.length/2)]:Math.round(H*0.03);
+        const ox=Math.floor(W*0.16);
+        const optImgs=qOpts.map((o,k)=>{ const oTop=Math.max(0,topOf(o)-4);
+          let oBot=(k+1<qOpts.length)?topOf(qOpts[k+1])-3:Math.min(regBottom,contentBottom(cv,ox,oTop,W-ox,Math.min(regBottom,o.y+2*medGap))+5);
+          return {label:o.letter||String.fromCharCode(65+k), img:cropCanvas(cv,ox,oTop,W-ox,Math.max(10,oBot-oTop))}; });
+        questions.push({section:secName, stem:cropCanvas(cv,0,stemTop,W,stemBot-stemTop), opts:optImgs});
+      } else {                                                  // options unclear → whole question as one image (trimmed of whitespace)
+        const hardBot=(qi+1<qcands.length)?topOf(qcands[qi+1]):H;
+        const bot=Math.min(hardBot, contentBottom(cv,0,stemTop,W,hardBot)+8);
+        questions.push({section:secName, stem:cropCanvas(cv,0,stemTop,W,Math.max(24,bot-stemTop)), opts:null});
+      }
+    }
+    cv.width=cv.height=0;                              // free the page canvas
+    if(p%5===0) await new Promise(r=>setTimeout(r,0)); // yield to keep the UI responsive
+  }
+  const uni=allText.match(/correct\s+answers?\s+(?:are\s+)?(?:option\s+)?\(?([A-D])\)?\b[\s\S]{0,40}?\ball\b/i);
+  const uniform=uni?uni[1].toUpperCase():null;
+  const key=uniform?null:detectAnswerKey(allText,questions.length);
+  return {questions,key,uniform,needOCR,sections:secIdx+1}; }
 
 function pdfToTexDraft(lines){ const flat=lines.map(l=>(l||'').trim());
-  const qc=[]; flat.forEach((l,i)=>{ const n=qNum(l); if(n!=null) qc.push({i,n}); });
-  const accept=new Set(); let expected=1; qc.forEach(c=>{ if(c.n===expected||c.n===expected+1){ accept.add(c.i); expected=c.n+1; } });
-  if(accept.size<Math.min(4,qc.length)) qc.forEach(c=>accept.add(c.i));
+  // accept increasing question numbers; a reset to <=2 starts a new section; other drops = noise
+  const accept=new Set(); const resetAt=new Set(); let lastN=0;
+  flat.forEach((l,i)=>{ const n=qNum(l); if(n==null) return;
+    if(n>lastN){ accept.add(i); lastN=n; } else if(n<=2){ accept.add(i); resetAt.add(i); lastN=n; } });
   const out=['% ===== Imported from PDF — VERIFY, then mark correct options with * (\\option*) =====',
     '\\testtitle{'+PDF_NAME.replace(/[{}%\\]/g,'')+'}','\\duration{180}','\\marks{4}','\\negative{1}',''];
-  let sawSec=false;
+  let sawSec=false, secNo=0;
   flat.forEach((l,i)=>{ if(!l) return;
     if(SUBJ_RE.test(l)&&l.length<26){ out.push(''); out.push('\\section{'+capW(l.match(SUBJ_RE)[1])+'}'); sawSec=true; return; }
-    if(accept.has(i)){ out.push(''); out.push('\\question'); const r=stripQ(l); if(r) out.push(r); return; }
+    if(accept.has(i)){ if(resetAt.has(i)||!sawSec){ secNo++; out.push(''); out.push('\\section{Section '+secNo+'}'); sawSec=true; }
+      out.push(''); out.push('\\question'); const r=stripQ(l); if(r) out.push(r); return; }
     if(OPT_RE.test(l)){ out.push('\\option '+l.replace(OPT_RE,'').trim()); return; }
     out.push(l); });
-  if(!sawSec) out.splice(5,0,'\\section{Section 1}');
   return out.join('\n'); }
 
-function buildImageTest(questions,key,cfg){
-  TEST={title:cfg.title,subtitle:PDF_PAGES+'-page PDF',duration:cfg.duration,marks:cfg.marks,negative:cfg.negative,bestof:null,
-    instructions:'Each question is an image from your PDF (diagrams and graphs included). Pick the option letter (A, B, C, …) that matches the paper.'};
-  const flat=[]; questions.forEach((q,i)=>{ const opts=[{text:'',correct:false},{text:'',correct:false},{text:'',correct:false},{text:'',correct:false}];
-    const corr=key?key[i]:null; if(corr!=null&&corr>=0&&corr<4) opts[corr].correct=true;
-    flat.push({qid:'Q'+(i+1),type:'mcq',marks:cfg.marks,negative:cfg.negative,body:'\\includegraphics{'+q.dataURL+'}',
-      options:opts,correctIdx:corr!=null?[corr]:[],solution:'',sectionName:q.section||'Paper',answer:null,tol:0,partial:false,partialMarks:1,isImage:true}); });
+function buildImageTest(questions,key,uniform,cfg){
+  TEST={title:cfg.title,subtitle:questions.length+' questions',duration:cfg.duration,marks:cfg.marks,negative:cfg.negative,bestof:null,
+    instructions:'Each question is an image from your PDF — diagrams and graphs are preserved. The options are shuffled; pick the one you think is correct.'};
+  const flat=[]; questions.forEach((q,i)=>{
+    let correctLabel=null; if(uniform) correctLabel=uniform; else if(key && key[i]!=null) correctLabel='ABCD'[key[i]];
+    let options, imgOptions=false;
+    if(q.opts && q.opts.length){ imgOptions=true;
+      options=q.opts.map(o=>({text:'',optImg:o.img,origLabel:o.label,correct: correctLabel!=null && o.label===correctLabel})); }
+    else { options=[0,1,2,3].map(k=>({text:'',origLabel:'ABCD'[k],correct: correctLabel==='ABCD'[k]})); }
+    const correctIdx=[]; options.forEach((o,k)=>{ if(o.correct) correctIdx.push(k); });
+    flat.push({qid:'Q'+(i+1),type:'mcq',marks:cfg.marks,negative:cfg.negative,body:'\\includegraphics{'+q.stem+'}',
+      options,correctIdx,solution:'',sectionName:q.section||'Paper',answer:null,tol:0,partial:false,partialMarks:1,isImage:true,imgOptions}); });
   FLAT=flat; SEC=[]; const seen=new Map();
   flat.forEach((q,i)=>{ if(!seen.has(q.sectionName)){ const o={name:q.sectionName,qIndices:[]}; seen.set(q.sectionName,o); SEC.push(o); } seen.get(q.sectionName).qIndices.push(i); });
   ANS={};MARK={};VISIT={};TIME={};VIS={};CUR=0;REVIEW=false;RESULTS=null;
   const warnings=[]; const noKey=flat.filter(q=>!q.correctIdx.length).length;
-  if(noKey) warnings.push(noKey+' question(s) have no answer key and will score 0 — add a key to grade them.');
+  if(uniform) warnings.push('Answer key from the PDF: the correct answer is option '+uniform+' for every question — applied automatically.');
+  if(noKey===flat.length && !uniform) warnings.push('No answer key set — you can practise, but answers will be left ungraded. Paste a key to score.');
+  else if(noKey) warnings.push(noKey+' question(s) have no key and will be left ungraded.');
   buildInstructions({warnings}); show('screen-instructions'); window.scrollTo(0,0); }
 
 function pdfProg(msg,frac){ const w=$('#pdfProg'); w.style.display='block'; w.querySelector('span').textContent=msg||'';
   if(frac!=null) w.querySelector('.bar i').style.width=Math.round(frac*100)+'%'; }
-function renderPdfPreview(res){ IMG_QS=res.questions;
-  const grid=res.questions.map((q,i)=>'<div class="pdf-cell"><span class="pdf-qn">Q'+(i+1)+(q.section&&q.section!=='Paper'?' · '+escapeHtml(q.section):'')+'</span><img src="'+q.dataURL+'" loading="lazy"></div>').join('');
-  const prefill=res.key?res.key.map((k,i)=>k!=null?(i+1)+'ABCD'[k]:'').filter(Boolean).join(' '):'';
-  $('#pdfResult').innerHTML='<div class="note">Found <b>'+res.questions.length+'</b> question image'+(res.questions.length>1?'s':'')
-    +(res.fallback?' (one per page — couldn\'t auto-split by question number; try the Columns setting or Text mode)':'')
-    +(res.needOCR?' · OCR used':'')+(res.cols===2?' · 2 columns':'')+'. Check the preview, add the answer key, then start.</div>'
-    +'<div class="pdf-grid">'+grid+'</div>'
-    +'<label class="pdf-key">Answer key '+(res.key?'(auto-detected from the PDF — please verify!)':'(optional — needed to score; paste the official key)')+':'
-    +'<textarea id="pdfKey" placeholder="e.g.  1C 2A 3D 4B 5C …">'+prefill+'</textarea></label>'
+function renderPdfPreview(res){ IMG_QS=res.questions; IMG_UNIFORM=res.uniform||null;
+  const grid=res.questions.slice(0,60).map((q,i)=>'<div class="pdf-cell"><span class="pdf-qn">Q'+(i+1)+'</span><img src="'+q.stem+'" loading="lazy"></div>').join('');
+  const more=res.questions.length>60?'<div class="small muted" style="padding:4px 0">… and '+(res.questions.length-60)+' more (preview shows the first 60)</div>':'';
+  let keyNote, prefill='';
+  if(res.uniform) keyNote='Answer key auto-detected: <b>every correct answer is option '+res.uniform+'</b> (stated in the PDF). Leave the box blank to use it.';
+  else if(res.key){ keyNote='Answer key auto-detected from the PDF — verify below.'; prefill=res.key.map((k,i)=>k!=null?(i+1)+'ABCD'[k]:'').filter(Boolean).join(' '); }
+  else keyNote='No answer key found — paste the official key (e.g. <code>1C 2A 3B …</code>) to be scored, or leave blank to just practise.';
+  $('#pdfResult').innerHTML='<div class="note">Found <b>'+res.questions.length+'</b> questions in <b>'+res.sections+'</b> section'+(res.sections>1?'s':'')+(res.needOCR?' · read with OCR':'')+'. Diagrams stay with each question; options are cropped separately so they shuffle.</div>'
+    +'<div class="pdf-grid">'+grid+'</div>'+more
+    +'<label class="pdf-key">'+keyNote+'<textarea id="pdfKey" placeholder="e.g.  1C 2A 3D 4B …">'+prefill+'</textarea></label>'
     +'<button class="btn primary" id="pdfStartBtn">Start test →</button>';
-  $('#pdfStartBtn').onclick=()=>{ const key=parseAnswerKey($('#pdfKey').value,IMG_QS.length);
-    buildImageTest(IMG_QS,key,{title:'Imported: '+PDF_NAME,duration:+($('#pdfDur').value||180),marks:+($('#pdfMarks').value||4),negative:+($('#pdfNeg').value||1)}); }; }
+  $('#pdfStartBtn').onclick=()=>{ const txt=$('#pdfKey').value.trim();
+    const key=txt?parseAnswerKey(txt,IMG_QS.length):null;
+    buildImageTest(IMG_QS,key, txt?null:IMG_UNIFORM, {title:'Imported: '+PDF_NAME,duration:+($('#pdfDur').value||180),marks:+($('#pdfMarks').value||4),negative:+($('#pdfNeg').value||1)}); }; }
 
 async function handlePdf(file){ $('#pdfPanel').style.display='none'; $('#pdfResult').innerHTML=''; $('#pdfStatus').textContent='Opening PDF…';
   try{ await openPdf(file); $('#pdfStatus').textContent=''; $('#pdfName').textContent=PDF_NAME+'.pdf'; $('#pdfMeta').textContent=PDF_PAGES+' page'+(PDF_PAGES>1?'s':'');
