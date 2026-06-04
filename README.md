@@ -14,8 +14,9 @@ numerical paper. Everything runs in your browser — nothing is uploaded.
 
 ## ✨ Features
 
-- **Input a `.tex` or a `.pdf`.** A PDF is auto-converted into an editable `.tex` draft
-  (you just mark the correct option in each), or write `.tex` directly.
+- **Input a `.tex` or a `.pdf`.** PDFs work two ways: **image questions** (renders &
+  slices the paper so **diagrams/graphs are preserved**, with **OCR** for scanned papers and
+  auto-detected answer keys), or an editable **text draft**. Or write `.tex` directly.
 - **Shuffled every attempt** — question order (within each section) *and* option order are
   randomised, so it's never the same as the file. Toggle off if you want the original order.
 - **Real CBT interface** — one question at a time, section tabs, a colour-coded question
@@ -68,11 +69,23 @@ Speed after falling 1 s under gravity ($g=9.8$)?
 `answer=` & `tol=` (NAT), `partial` (MSQ). Type is auto-detected if omitted. Add a figure
 with `\includegraphics{https://image-url}`.
 
-### Importing a PDF
-Drop a `.pdf` and ICARUS extracts the text into a `.tex` draft in the editor. Check the
-question/option splits and **add a `*` to the correct option** in each question
-(`\option* ...`), then press **Load this test**. (PDFs have no machine-readable answer key,
-so marking the correct option is the one manual step.)
+### Importing a PDF (with OCR, diagrams & graphs)
+Drop a `.pdf` and pick a mode:
+
+- **🖼 Image questions (recommended — keeps diagrams & graphs).** ICARUS renders the PDF,
+  finds each question by its number, and slices the page into one image per question —
+  so **diagrams, graphs and figures are preserved exactly**. Scanned/photographed papers
+  are read with **OCR** automatically. You get a preview grid; then paste the **answer key**
+  (it's often **auto-detected** from the PDF) like `1C 2A 3B …` and start. Each question is
+  shown as an image with A/B/C/D buttons.
+- **🔤 Text draft.** Best for clean, selectable-text papers. ICARUS extracts the text
+  (OCR fallback for scans) into an editable `.tex` draft. Mark the correct option in each
+  question with a `*` (`\option* …`), then **Load this test**.
+
+The importer detects question numbers strictly (so a paper no longer explodes into hundreds
+of false "questions"), splits 1- or 2-column layouts, and recognises subject section headers.
+For image questions the answer key is the one thing it can't read from a figure — paste it
+(or let auto-detect fill it) to get scored.
 
 ---
 

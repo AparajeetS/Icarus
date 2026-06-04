@@ -15,8 +15,10 @@
   };
 </script>
 <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
-<!-- pdf.js: extract text from uploaded PDF papers -->
+<!-- pdf.js: render & read uploaded PDF papers -->
 <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+<!-- Tesseract.js: OCR for scanned / image-based question papers -->
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 
 <style>
 :root, [data-theme="dark"]{
@@ -239,6 +241,27 @@ textarea.paste{width:100%;min-height:170px;border:1px solid var(--border-2);bord
 .foot{font-size:13px;text-align:center;margin-top:18px;color:var(--faint)}
 .theme-toggle{font-size:18px}
 
+/* PDF import panel */
+.pdf-panel{display:none;margin-top:14px;text-align:left;border:1px solid var(--border);border-radius:12px;background:var(--surface-2);padding:16px}
+.pdf-head{margin-bottom:6px}
+.pdf-modes{display:flex;gap:10px;margin:10px 0;flex-wrap:wrap}
+.pdf-mode{flex:1;min-width:190px;text-align:left;border:1.5px solid var(--border-2);background:var(--surface);border-radius:11px;padding:11px 14px;font-weight:700;color:var(--text);display:flex;flex-direction:column;gap:2px;transition:.12s}
+.pdf-mode span{font-weight:500;font-size:11.5px;color:var(--muted)}
+.pdf-mode.sel{border-color:var(--primary);background:var(--primary-soft)}
+.pdf-opts{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin:10px 0;font-size:13px;color:var(--muted)}
+.pdf-opts label{display:inline-flex;align-items:center;gap:6px}
+.pdf-opts select,.pdf-opts input{background:var(--surface);color:var(--text);border:1px solid var(--border-2);border-radius:7px;padding:5px 7px;font-family:inherit;width:56px}
+.pdf-opts select{width:auto}
+.pdf-prog{display:none;margin:12px 0;font-size:13px;color:var(--muted)}
+.pdf-prog .bar{height:8px;background:var(--surface-3);border-radius:99px;overflow:hidden;margin-bottom:5px;border:1px solid var(--border)}
+.pdf-prog .bar i{display:block;height:100%;width:0;background:var(--primary);transition:width .25s}
+.pdf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:10px;max-height:340px;overflow:auto;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--bg-2);margin:10px 0}
+.pdf-cell{border:1px solid var(--border);border-radius:8px;overflow:hidden;background:#fff}
+.pdf-cell img{width:100%;display:block}
+.pdf-qn{display:block;font-size:11px;font-weight:800;color:var(--primary);background:var(--surface-2);padding:3px 6px}
+.pdf-key{display:block;font-size:13px;font-weight:700;margin:8px 0}
+.pdf-key textarea{width:100%;min-height:58px;margin-top:5px;border:1px solid var(--border-2);border-radius:8px;padding:8px;background:var(--bg-2);color:var(--text);font-family:'Cascadia Code',Consolas,monospace;font-size:12.5px;resize:vertical}
+
 @media (max-width:860px){
   .test-body{grid-template-columns:1fr}
   .side{position:fixed;top:0;right:0;height:100vh;width:284px;z-index:40;transform:translateX(100%);transition:transform .22s;box-shadow:-8px 0 30px rgba(0,0,0,.4)}
@@ -395,6 +418,23 @@ Which base occurs in RNA but not DNA?
         </div>
         <input type="file" id="fileInput" accept=".tex,.txt,.pdf" style="display:none" />
         <div id="pdfStatus" class="small muted" style="margin-top:12px"></div>
+      </div>
+
+      <div id="pdfPanel" class="pdf-panel">
+        <div class="pdf-head"><b id="pdfName"></b> <span class="muted small" id="pdfMeta"></span></div>
+        <div class="pdf-modes">
+          <button type="button" class="pdf-mode sel" data-mode="image">🖼 Image questions<span>keeps diagrams &amp; graphs · OCR for scans</span></button>
+          <button type="button" class="pdf-mode" data-mode="text">🔤 Text draft<span>editable .tex · best for clean text papers</span></button>
+        </div>
+        <div class="pdf-opts">
+          <label>Columns <select id="pdfCols"><option value="auto">Auto</option><option value="1">1</option><option value="2">2</option></select></label>
+          <label>Marks <input id="pdfMarks" type="number" value="4"></label>
+          <label>Negative <input id="pdfNeg" type="number" value="1"></label>
+          <label>Minutes <input id="pdfDur" type="number" value="180"></label>
+        </div>
+        <button class="btn primary sm" id="pdfProcessBtn">Process PDF</button>
+        <div id="pdfProg" class="pdf-prog"><div class="bar"><i></i></div><span></span></div>
+        <div id="pdfResult"></div>
       </div>
 
       <div id="uploadErr"></div>
@@ -666,10 +706,9 @@ function parseTest(src){
 function shuffleArr(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); const t=a[i]; a[i]=a[j]; a[j]=t; } return a; }
 function applyShuffle(doShuffle){
   SEC.forEach(s=>{
-    const start=s.qIndices[0];
-    if(doShuffle){ const block=s.qIndices.map(i=>FLAT[i]); shuffleArr(block); block.forEach((q,k)=>{ FLAT[start+k]=q; }); }
+    if(doShuffle && s.qIndices.length>1){ const pos=s.qIndices.slice(); const items=pos.map(i=>FLAT[i]); shuffleArr(items); pos.forEach((p,k)=>{ FLAT[p]=items[k]; }); }
     s.qIndices.forEach(i=>{ const q=FLAT[i];
-      if(doShuffle && q.options.length>1) shuffleArr(q.options);
+      if(doShuffle && q.options.length>1 && !q.isImage) shuffleArr(q.options);   // image MCQ letters must match the paper
       q.correctIdx=[]; q.options.forEach((o,k)=>{ if(o.correct) q.correctIdx.push(k); }); });
   });
 }
@@ -893,6 +932,7 @@ function download(name,content,mime){ const blob=new Blob([content],{type:mime||
 function buildResultsTex(){
   const R=RESULTS, esc=texEscapePlain, BS='\\\\';
   const ce=s=>esc(s).replace(/±/g,()=>'$\\pm$');   // tex-safe answer cell (handles ± in NAT)
+  const texBody=b=>String(b).replace(/\\includegraphics(?:\[[^\]]*\])?\{data:[^}]*\}/g,'\\fbox{\\small\\,image question (diagram) --- see the app\\,}');
   const pct=R.countedMax>0?Math.round((R.finalScore/R.countedMax)*1000)/10:0;
   // summary
   let sum='\\begin{tabular}{@{}ll@{}}\n';
@@ -927,7 +967,7 @@ function buildResultsTex(){
   let det='';
   FLAT.forEach((q,i)=>{ const r=R.perQ[i]; const within=SEC[currentSectionIndexOf(i)].qIndices.indexOf(i)+1;
     det+='\\subsection*{Q'+(i+1)+'. '+esc(q.sectionName)+' --- question '+within+' \\quad {\\small\\textcolor{hd}{['+q.type.toUpperCase()+', +'+q.marks+(q.negative?(' / -'+q.negative):'')+']}}}\n';
-    det+=q.body+'\n\n';
+    det+=texBody(q.body)+'\n\n';
     if(q.type==='nat'){ det+='\\textbf{Your answer:} '+ce(ansLetters(i))+' \\hfill \\textbf{Correct:} '+ce(correctLetters(i))+'\n\n'; }
     else { det+='\\begin{enumerate}[label=(\\Alph*),leftmargin=2.4em]\n';
       q.options.forEach((o,k)=>{ let suff=''; if(o.correct) suff+=' \\textcolor{okc}{$\\checkmark$ correct}';
@@ -958,7 +998,7 @@ function buildResultsJson(){
       accuracyPct:s.attempted?Math.round(s.correct/s.attempted*100):0 })),
     questions:FLAT.map((q,i)=>{ const r=R.perQ[i]; const within=SEC[currentSectionIndexOf(i)].qIndices.indexOf(i)+1;
       return { displayOrder:i+1, originalId:q.qid, section:q.sectionName, sectionQuestionNo:within, type:q.type,
-        marks:q.marks, negative:q.negative, body:q.body,
+        marks:q.marks, negative:q.negative, body:q.isImage?'[image question from PDF]':q.body, isImage:!!q.isImage,
         options:q.options.map((o,k)=>({ label:letter(k), text:o.text, correct:!!o.correct, chosen:isSelected(i,k) })),
         yourAnswer:ansLetters(i), correctAnswer:correctLetters(i),
         natValue: q.type==='nat'?(ANS[i]!=null?String(ANS[i]):null):undefined,
@@ -973,50 +1013,132 @@ function stamp(){ const d=new Date(); const p=x=>String(x).padStart(2,'0');
 function openSide(){ $('#side').classList.add('open'); $('#sideBackdrop').classList.add('show'); }
 function closeSide(){ $('#side').classList.remove('open'); $('#sideBackdrop').classList.remove('show'); }
 
-/* ===================== PDF import ===================== */
-async function readPdf(file){
-  if(!window.pdfjsLib) throw new Error('PDF library not loaded');
-  const buf=await file.arrayBuffer();
-  const pdf=await pdfjsLib.getDocument({data:buf}).promise;
-  let text='';
-  for(let p=1;p<=pdf.numPages;p++){ const page=await pdf.getPage(p); const c=await page.getTextContent();
-    let lastY=null, line='', lines=[];
-    c.items.forEach(it=>{ const y=it.transform[5];
-      if(lastY!==null && Math.abs(y-lastY)>3){ lines.push(line); line=''; } line+=(it.str||''); lastY=y; });
-    if(line) lines.push(line); text+=lines.join('\n')+'\n\n'; }
-  return text;
-}
-function pdfToTexDraft(text){
-  const subjects=/^(physics|chemistry|mathematics|maths|biology|general|botany|zoology)\b/i;
-  const qStart=/^\s*(?:Q\.?\s*)?(\d{1,3})\s*[).:\-]\s*(.*)$/i;
-  const optStart=/^\s*[\(\[]?\s*([a-dA-D])\s*[\)\].:]\s*(.*)$/;
-  const lines=text.split(/\r?\n/);
-  const out=[ '% ===== Imported from PDF — PLEASE VERIFY =====',
-    '% 1) Check the question/option splits below.',
-    '% 2) Mark each correct option by adding * right after \\option  (e.g. \\option* ...)',
-    '% 3) Fix the title/duration/marks if needed, then press "Load this test".',
-    '\\testtitle{Imported Paper}','\\duration{180}','\\marks{4}','\\negative{1}','' ];
-  let sawSection=false, sawQuestion=false;
-  for(let raw of lines){ const l=raw.trim(); if(!l) continue;
-    let m;
-    if(subjects.test(l) && l.length<26){ out.push(''); out.push('\\section{'+l.replace(/[{}]/g,'')+'}'); sawSection=true; sawQuestion=false; continue; }
-    if((m=l.match(optStart)) && sawQuestion){ out.push('\\option '+m[2].trim()); continue; }
-    if((m=l.match(qStart))){ out.push(''); out.push('\\question'); if(m[2] && m[2].trim()) out.push(m[2].trim()); sawQuestion=true; continue; }
-    out.push(l);  // continuation
-  }
-  if(!sawSection) out.splice(8,0,'\\section{Section 1}');
-  return out.join('\n');
-}
-async function handlePdf(file){
-  $('#pdfStatus').textContent='Extracting "'+file.name+'" …';
-  try{ const text=await readPdf(file); const draft=pdfToTexDraft(text);
-    $('#pasteArea').value=draft; $('#pasteWrap').open=true;
-    $('#pasteBanner').innerHTML='<div class="note"><b>PDF imported.</b> This is an auto-detected draft — check the split and <b>mark the correct option in each question with a <code>*</code></b> (<code>\\option* ...</code>). Then press <b>Load this test</b>.</div>';
-    $('#pdfStatus').textContent='Imported '+file.name+' — review the draft below ↓';
-    $('#pasteWrap').scrollIntoView({behavior:'smooth',block:'start'});
-  }catch(err){ console.error(err); $('#pdfStatus').textContent='';
-    showUploadError('Could not read that PDF ('+escapeHtml(err.message||'error')+'). Try exporting it as text, or use a .tex file.'); }
-}
+/* ===================== PDF import (text · OCR · image questions) ===================== */
+let PDF_DOC=null, PDF_NAME='', PDF_PAGES=0, IMG_QS=null;
+const Q_DELIM=/^\(?\s*(\d{1,3})\s*[.)]\s+(?=\S)/;
+const Q_PREFIX=/^\(?\s*Q(?:uestion)?[\s.:)]*(\d{1,3})\b[\s.:)]+(?=\S)/i;
+const OPT_RE=/^\(?\s*([A-Da-d1-4])\s*[).]\s+(?=\S)/;
+const SUBJ_RE=/^(physics|chemistry|mathematics|maths|biology|botany|zoology|general)\b/i;
+function qNum(l){ let m=l.match(Q_PREFIX); if(m) return +m[1]; m=l.match(Q_DELIM); if(m) return +m[1]; return null; }
+function stripQ(l){ return l.replace(Q_PREFIX,'').replace(Q_DELIM,'').trim(); }
+function capW(s){ return s.charAt(0).toUpperCase()+s.slice(1).toLowerCase(); }
+
+async function openPdf(file){ if(!window.pdfjsLib) throw new Error('PDF library not loaded');
+  const buf=await file.arrayBuffer(); PDF_DOC=await pdfjsLib.getDocument({data:buf}).promise;
+  PDF_NAME=(file.name||'paper.pdf').replace(/\.pdf$/i,''); PDF_PAGES=PDF_DOC.numPages; }
+async function renderCanvas(pn,scale){ const page=await PDF_DOC.getPage(pn); const vp=page.getViewport({scale});
+  const cv=document.createElement('canvas'); cv.width=Math.ceil(vp.width); cv.height=Math.ceil(vp.height);
+  const ctx=cv.getContext('2d'); ctx.fillStyle='#fff'; ctx.fillRect(0,0,cv.width,cv.height);
+  await page.render({canvasContext:ctx,viewport:vp}).promise; return {cv,vp,page}; }
+async function textLines(page,vp){ const tc=await page.getTextContent();
+  const its=tc.items.map(it=>{ const t=pdfjsLib.Util.transform(vp.transform,it.transform);
+    return {s:it.str,x:t[4],y:t[5],h:Math.hypot(t[2]||0,t[3]||0)||10}; }).filter(o=>o.s&&o.s.trim());
+  its.sort((a,b)=>a.y-b.y||a.x-b.x); const lines=[]; let cur=null;
+  its.forEach(o=>{ if(cur&&Math.abs(o.y-cur.y)<=Math.max(cur.h,o.h)*0.6) cur.parts.push(o); else { cur={y:o.y,h:o.h,parts:[o]}; lines.push(cur); } });
+  return lines.map(L=>{ L.parts.sort((a,b)=>a.x-b.x); return {text:L.parts.map(p=>p.s).join(' ').replace(/\s+/g,' ').trim(),
+    x:Math.min.apply(null,L.parts.map(p=>p.x)),y:L.y,h:Math.max.apply(null,L.parts.map(p=>p.h))}; }); }
+async function ocrLines(cv,onp){ const r=await Tesseract.recognize(cv,'eng',{logger:m=>{ if(onp&&m.status==='recognizing text') onp(m.progress); }});
+  return (r.data.lines||[]).map(L=>({text:(L.text||'').replace(/\s+/g,' ').trim(),x:L.bbox.x0,y:L.bbox.y0,h:L.bbox.y1-L.bbox.y0})); }
+async function avgChars(){ let t=0,n=Math.min(PDF_PAGES,4); for(let p=1;p<=n;p++){ const pg=await PDF_DOC.getPage(p); const tc=await pg.getTextContent(); t+=tc.items.reduce((s,i)=>s+(i.str||'').length,0); } return t/n; }
+function cropCanvas(cv,x,y,w,h){ x=Math.max(0,Math.round(x)); y=Math.max(0,Math.round(y)); w=Math.min(cv.width-x,Math.round(w)); h=Math.min(cv.height-y,Math.round(h));
+  if(w<=0||h<=0) return cv.toDataURL('image/jpeg',0.82); const c=document.createElement('canvas'); c.width=w; c.height=h;
+  c.getContext('2d').drawImage(cv,x,y,w,h,0,0,w,h); return c.toDataURL('image/jpeg',0.82); }
+function subjAt(pages,pg,y){ let subj='Paper';
+  for(const P of pages){ if(P.p>pg.p) break; for(const ln of P.lines){ if((P.p<pg.p)||(P.p===pg.p&&ln.y<=y)){ const m=ln.text.match(SUBJ_RE); if(m&&ln.text.length<26) subj=capW(m[1]); } } } return subj; }
+function detectAnswerKey(text,n){ const re=/\b(\d{1,3})\s*[-.):]\s*([A-Da-d])(?![A-Za-z])/g; let m; const map={}; let cnt=0;
+  while((m=re.exec(text))){ const i=+m[1]; if(i>=1&&i<=n){ map[i]='ABCD'.indexOf(m[2].toUpperCase()); cnt++; } }
+  if(cnt>=Math.max(4,n*0.7)){ const a=new Array(n).fill(null); for(const k in map) a[+k-1]=map[k]; return a; } return null; }
+function parseAnswerKey(str,n){ const keys=new Array(n).fill(null); if(!str) return keys;
+  const re=/(\d{1,3})\s*[-.):]?\s*([A-Da-d])/g; let m,found=0; while((m=re.exec(str))){ const i=+m[1]-1; if(i>=0&&i<n){ keys[i]='ABCD'.indexOf(m[2].toUpperCase()); found++; } }
+  if(found>0) return keys; const ls=str.match(/[A-Da-d]/g)||[]; ls.forEach((c,i)=>{ if(i<n) keys[i]='ABCD'.indexOf(c.toUpperCase()); }); return keys; }
+
+async function getAllText(onStatus){ const needOCR=(await avgChars())<25; const all=[];
+  for(let p=1;p<=PDF_PAGES;p++){ let lines;
+    if(needOCR){ const {cv}=await renderCanvas(p,1.7); onStatus('OCR page '+p+'/'+PDF_PAGES,(p-1)/PDF_PAGES); lines=await ocrLines(cv,fr=>onStatus('OCR page '+p+'/'+PDF_PAGES+' '+Math.round(fr*100)+'%',(p-1+fr)/PDF_PAGES)); }
+    else { const page=await PDF_DOC.getPage(p); const vp=page.getViewport({scale:1}); onStatus('Reading page '+p+'/'+PDF_PAGES,(p-1)/PDF_PAGES); lines=await textLines(page,vp); }
+    lines.forEach(l=>all.push(l.text)); all.push(''); }
+  return all; }
+
+async function processImageMode(colMode,onStatus){ const scale=1.7; const needOCR=(await avgChars())<25; const pages=[];
+  for(let p=1;p<=PDF_PAGES;p++){ onStatus((needOCR?'OCR':'Rendering')+' page '+p+'/'+PDF_PAGES,(p-1)/PDF_PAGES*0.9);
+    const {cv,vp,page}=await renderCanvas(p,scale); let lines;
+    if(needOCR) lines=await ocrLines(cv,fr=>onStatus('OCR page '+p+'/'+PDF_PAGES+' '+Math.round(fr*100)+'%',(p-1+fr)/PDF_PAGES*0.9));
+    else lines=await textLines(page,vp);
+    pages.push({p,cv,w:cv.width,h:cv.height,lines}); }
+  onStatus('Detecting questions…',0.95);
+  let cands=[]; pages.forEach(pg=>pg.lines.forEach(ln=>{ const num=qNum(ln.text); if(num!=null) cands.push({pg,num,x:ln.x,y:ln.y,h:ln.h}); }));
+  let cols=1; if(colMode==='2') cols=2; else if(colMode==='1') cols=1; else { const W=pages[0]?pages[0].w:1000; const right=cands.filter(c=>c.x>W*0.52).length; if(cands.length>=6&&right>=cands.length*0.25) cols=2; }
+  cands.forEach(c=>{ c.col=(cols===2&&c.x>c.pg.w*0.5)?1:0; });
+  cands.sort((a,b)=>a.pg.p-b.pg.p||a.col-b.col||a.y-b.y);
+  const acc=[]; let expected=1; cands.forEach(c=>{ if(c.num===expected||c.num===expected+1){ acc.push(c); expected=c.num+1; } });
+  let questions=[];
+  const topOf=c=>needOCR?c.y:(c.y-(c.h||12));   // text-layer y is a baseline; OCR y is the line top
+  if(acc.length>=3){ for(let k=0;k<acc.length;k++){ const c=acc[k],pg=c.pg;
+      const x0=cols===2?(c.col===0?0:Math.floor(pg.w*0.5)):0, x1=cols===2?(c.col===0?Math.floor(pg.w*0.5):pg.w):pg.w;
+      const y0=Math.max(0,topOf(c)-5); let y1=pg.h; for(let j=k+1;j<acc.length;j++){ if(acc[j].pg.p===pg.p&&acc[j].col===c.col){ y1=Math.max(y0+12,topOf(acc[j])-2); break; } }
+      questions.push({section:subjAt(pages,pg,c.y),dataURL:cropCanvas(pg.cv,x0,y0,x1-x0,y1-y0),num:c.num}); } }
+  else { questions=pages.map((pg,i)=>({section:'Paper',dataURL:pg.cv.toDataURL('image/jpeg',0.82),num:i+1})); }
+  const allText=pages.map(p=>p.lines.map(l=>l.text).join('\n')).join('\n');
+  return {questions,key:detectAnswerKey(allText,questions.length),cols,needOCR,fallback:acc.length<3}; }
+
+function pdfToTexDraft(lines){ const flat=lines.map(l=>(l||'').trim());
+  const qc=[]; flat.forEach((l,i)=>{ const n=qNum(l); if(n!=null) qc.push({i,n}); });
+  const accept=new Set(); let expected=1; qc.forEach(c=>{ if(c.n===expected||c.n===expected+1){ accept.add(c.i); expected=c.n+1; } });
+  if(accept.size<Math.min(4,qc.length)) qc.forEach(c=>accept.add(c.i));
+  const out=['% ===== Imported from PDF — VERIFY, then mark correct options with * (\\option*) =====',
+    '\\testtitle{'+PDF_NAME.replace(/[{}%\\]/g,'')+'}','\\duration{180}','\\marks{4}','\\negative{1}',''];
+  let sawSec=false;
+  flat.forEach((l,i)=>{ if(!l) return;
+    if(SUBJ_RE.test(l)&&l.length<26){ out.push(''); out.push('\\section{'+capW(l.match(SUBJ_RE)[1])+'}'); sawSec=true; return; }
+    if(accept.has(i)){ out.push(''); out.push('\\question'); const r=stripQ(l); if(r) out.push(r); return; }
+    if(OPT_RE.test(l)){ out.push('\\option '+l.replace(OPT_RE,'').trim()); return; }
+    out.push(l); });
+  if(!sawSec) out.splice(5,0,'\\section{Section 1}');
+  return out.join('\n'); }
+
+function buildImageTest(questions,key,cfg){
+  TEST={title:cfg.title,subtitle:PDF_PAGES+'-page PDF',duration:cfg.duration,marks:cfg.marks,negative:cfg.negative,bestof:null,
+    instructions:'Each question is an image from your PDF (diagrams and graphs included). Pick the option letter (A, B, C, …) that matches the paper.'};
+  const flat=[]; questions.forEach((q,i)=>{ const opts=[{text:'',correct:false},{text:'',correct:false},{text:'',correct:false},{text:'',correct:false}];
+    const corr=key?key[i]:null; if(corr!=null&&corr>=0&&corr<4) opts[corr].correct=true;
+    flat.push({qid:'Q'+(i+1),type:'mcq',marks:cfg.marks,negative:cfg.negative,body:'\\includegraphics{'+q.dataURL+'}',
+      options:opts,correctIdx:corr!=null?[corr]:[],solution:'',sectionName:q.section||'Paper',answer:null,tol:0,partial:false,partialMarks:1,isImage:true}); });
+  FLAT=flat; SEC=[]; const seen=new Map();
+  flat.forEach((q,i)=>{ if(!seen.has(q.sectionName)){ const o={name:q.sectionName,qIndices:[]}; seen.set(q.sectionName,o); SEC.push(o); } seen.get(q.sectionName).qIndices.push(i); });
+  ANS={};MARK={};VISIT={};TIME={};VIS={};CUR=0;REVIEW=false;RESULTS=null;
+  const warnings=[]; const noKey=flat.filter(q=>!q.correctIdx.length).length;
+  if(noKey) warnings.push(noKey+' question(s) have no answer key and will score 0 — add a key to grade them.');
+  buildInstructions({warnings}); show('screen-instructions'); window.scrollTo(0,0); }
+
+function pdfProg(msg,frac){ const w=$('#pdfProg'); w.style.display='block'; w.querySelector('span').textContent=msg||'';
+  if(frac!=null) w.querySelector('.bar i').style.width=Math.round(frac*100)+'%'; }
+function renderPdfPreview(res){ IMG_QS=res.questions;
+  const grid=res.questions.map((q,i)=>'<div class="pdf-cell"><span class="pdf-qn">Q'+(i+1)+(q.section&&q.section!=='Paper'?' · '+escapeHtml(q.section):'')+'</span><img src="'+q.dataURL+'" loading="lazy"></div>').join('');
+  const prefill=res.key?res.key.map((k,i)=>k!=null?(i+1)+'ABCD'[k]:'').filter(Boolean).join(' '):'';
+  $('#pdfResult').innerHTML='<div class="note">Found <b>'+res.questions.length+'</b> question image'+(res.questions.length>1?'s':'')
+    +(res.fallback?' (one per page — couldn\'t auto-split by question number; try the Columns setting or Text mode)':'')
+    +(res.needOCR?' · OCR used':'')+(res.cols===2?' · 2 columns':'')+'. Check the preview, add the answer key, then start.</div>'
+    +'<div class="pdf-grid">'+grid+'</div>'
+    +'<label class="pdf-key">Answer key '+(res.key?'(auto-detected from the PDF — please verify!)':'(optional — needed to score; paste the official key)')+':'
+    +'<textarea id="pdfKey" placeholder="e.g.  1C 2A 3D 4B 5C …">'+prefill+'</textarea></label>'
+    +'<button class="btn primary" id="pdfStartBtn">Start test →</button>';
+  $('#pdfStartBtn').onclick=()=>{ const key=parseAnswerKey($('#pdfKey').value,IMG_QS.length);
+    buildImageTest(IMG_QS,key,{title:'Imported: '+PDF_NAME,duration:+($('#pdfDur').value||180),marks:+($('#pdfMarks').value||4),negative:+($('#pdfNeg').value||1)}); }; }
+
+async function handlePdf(file){ $('#pdfPanel').style.display='none'; $('#pdfResult').innerHTML=''; $('#pdfStatus').textContent='Opening PDF…';
+  try{ await openPdf(file); $('#pdfStatus').textContent=''; $('#pdfName').textContent=PDF_NAME+'.pdf'; $('#pdfMeta').textContent=PDF_PAGES+' page'+(PDF_PAGES>1?'s':'');
+    $('#pdfPanel').style.display='block'; $('#pdfPanel').scrollIntoView({behavior:'smooth',block:'center'}); }
+  catch(err){ console.error(err); $('#pdfStatus').textContent=''; showUploadError('Could not open that PDF ('+escapeHtml(err.message||'error')+').'); } }
+async function runPdfProcess(){ const sel=$('.pdf-mode.sel'); const mode=sel?sel.dataset.mode:'image';
+  $('#pdfResult').innerHTML=''; $('#pdfProcessBtn').disabled=true; pdfProg('Starting…',0);
+  try{ if(mode==='image'){ const res=await processImageMode($('#pdfCols').value,pdfProg); $('#pdfProg').style.display='none';
+      if(!res.questions.length) showUploadError('No questions detected in the PDF.'); else renderPdfPreview(res); }
+    else { const lines=await getAllText(pdfProg); $('#pdfProg').style.display='none'; const draft=pdfToTexDraft(lines);
+      $('#pasteArea').value=draft; $('#pasteWrap').open=true;
+      $('#pasteBanner').innerHTML='<div class="note"><b>Imported as a text draft.</b> Check the splits and <b>mark each correct option with a <code>*</code></b> (<code>\\option* …</code>), then press <b>Load this test</b>.</div>';
+      $('#pdfResult').innerHTML='<div class="note">Text draft is ready in the editor below ↓</div>'; $('#pasteWrap').scrollIntoView({behavior:'smooth',block:'start'}); } }
+  catch(err){ console.error(err); $('#pdfProg').style.display='none'; showUploadError('PDF processing failed ('+escapeHtml(err.message||'error')+'). Try the other mode.'); }
+  finally{ $('#pdfProcessBtn').disabled=false; } }
 
 /* ===================== wiring ===================== */
 function readFile(file){ if(!file) return; clearUploadError();
@@ -1034,6 +1156,8 @@ const drop=$('#drop');
 ['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('drag');}));
 ['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('drag');}));
 drop.addEventListener('drop',e=>{ const f=e.dataTransfer.files[0]; if(f) readFile(f); });
+$$('.pdf-mode').forEach(b=>b.onclick=()=>{ $$('.pdf-mode').forEach(x=>x.classList.remove('sel')); b.classList.add('sel'); });
+$('#pdfProcessBtn').onclick=runPdfProcess;
 
 $('#startBtn').onclick=startTest;
 $('#backToUpload').onclick=()=>{ clearUploadError(); show('screen-upload'); };
