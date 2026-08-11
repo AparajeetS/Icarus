@@ -270,6 +270,25 @@ textarea.paste{width:100%;min-height:170px;border:1px solid var(--border-2);bord
 .pdf-qn{display:block;font-size:11px;font-weight:800;color:var(--primary);background:var(--surface-2);padding:3px 6px}
 .pdf-key{display:block;font-size:13px;font-weight:700;margin:8px 0}
 .pdf-key textarea{width:100%;min-height:58px;margin-top:5px;border:1px solid var(--border-2);border-radius:8px;padding:8px;background:var(--bg-2);color:var(--text);font-family:'Cascadia Code',Consolas,monospace;font-size:12.5px;resize:vertical}
+/* Study mode */
+.study-shell{max-width:1040px;margin:0 auto;padding:24px 18px 42px}
+.study-head{display:flex;justify-content:space-between;align-items:center;gap:16px;margin:4px 0 18px}
+.study-brand{letter-spacing:3px;color:var(--primary);font-weight:800;font-size:18px}
+.study-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(290px,.85fr);gap:18px;align-items:start}
+.study-card{min-height:350px;display:flex;flex-direction:column;justify-content:center;text-align:center;padding:30px}
+.study-label{text-transform:uppercase;letter-spacing:1px;font-size:12px;font-weight:800;color:var(--primary);margin-bottom:12px}
+.study-question{font-size:clamp(22px,3.4vw,35px);line-height:1.26;font-weight:750;margin:0 auto;max-width:680px}
+.study-answer{margin:24px auto 0;max-width:680px;padding:18px 20px;border-radius:12px;background:var(--primary-soft);border:1px solid color-mix(in srgb,var(--primary) 45%,var(--border));font-size:17px;text-align:left}
+.study-answer[hidden]{display:none}
+.study-actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:28px}
+.study-progress{font-size:13px;color:var(--muted);margin:18px 0 0}
+.study-source{padding:20px;text-align:left;position:sticky;top:16px}
+.study-source h3{margin:0 0 8px;font-size:18px}.study-source .source-meta{font-size:13px;color:var(--primary);font-weight:700;margin-bottom:14px}
+.source-passage{white-space:pre-wrap;background:var(--bg-2);border:1px solid var(--border);border-radius:10px;padding:13px;font-size:14px;line-height:1.6;max-height:300px;overflow:auto}
+.source-page{width:100%;display:block;border-radius:9px;border:1px solid var(--border);margin-top:14px;background:#fff}
+.study-empty{padding:25px 0;color:var(--muted)}
+.study-note{margin:16px 0 0;text-align:left}
+@media(max-width:760px){.study-grid{grid-template-columns:1fr}.study-source{position:static}.study-head{align-items:flex-start}.study-question{font-size:25px}}
 
 @media (max-width:860px){
   .test-body{grid-template-columns:1fr}
@@ -423,9 +442,11 @@ Which base occurs in RNA but not DNA?
         <p>or choose a file from your computer</p>
         <div class="row">
           <button class="btn primary" id="pickBtn">Choose file</button>
+          <button class="btn" id="studyPickBtn">Study a document</button>
           <button class="btn" id="sampleBtn">Try a sample test</button>
         </div>
         <input type="file" id="fileInput" accept=".tex,.txt,.pdf" style="display:none" />
+        <input type="file" id="studyFileInput" accept=".tex,.txt,.md,.pdf" style="display:none" />
         <div id="pdfStatus" class="small muted" style="margin-top:12px"></div>
       </div>
 
@@ -482,6 +503,37 @@ Which base occurs in RNA but not DNA?
       </details>
     </div>
     <p class="foot">Runs entirely in your browser — nothing is uploaded. ☼ Fly close to the sun.</p>
+  </div>
+</section>
+
+<!-- ==================== STUDY MODE ==================== -->
+<section id="screen-study" class="screen">
+  <div class="study-shell">
+    <div class="study-head">
+      <div><div class="study-brand">ICARUS · STUDY MODE</div><div class="small muted" id="studyTitle">Source-linked flashcards</div></div>
+      <div class="row" style="margin:0"><button class="icon-btn theme-toggle" id="themeBtn4" title="Toggle theme">☀️</button><button class="btn sm ghost" id="studyNewBtn">← New document</button></div>
+    </div>
+    <div class="study-grid">
+      <main class="card study-card" id="studyCard">
+        <div id="studyLoading" class="study-empty">Preparing your study set…</div>
+        <div id="studyFlashcard" hidden>
+          <div class="study-label">Recall before revealing</div>
+          <div class="study-question" id="studyQuestion"></div>
+          <div class="study-answer" id="studyAnswer" hidden></div>
+          <div class="study-actions">
+            <button class="btn primary" id="studyRevealBtn">Reveal answer</button>
+            <button class="btn" id="studySourceBtn" hidden>View source</button>
+            <button class="btn green" id="studyNextBtn" hidden>Next card →</button>
+          </div>
+          <div class="study-progress" id="studyProgress"></div>
+        </div>
+      </main>
+      <aside class="card study-source" id="studySource">
+        <h3>Source link</h3>
+        <div class="study-empty">Reveal an answer to inspect the exact supporting passage.</div>
+      </aside>
+    </div>
+    <div class="note study-note"><b>Private by default:</b> the document stays in this browser except scanned pages sent to the configured OCR service and text sent to the configured card-generation service. Cards and source excerpts are saved only in this browser.</div>
   </div>
 </section>
 
@@ -590,11 +642,13 @@ Which base occurs in RNA but not DNA?
   </div>
 </div>
 
+<script src="./icarus-config.js"></script>
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
 if(window.pdfjsLib){ try{ pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js'; }catch(e){} }
+const STUDY_API_BASE=String((window.ICARUS_CONFIG||{}).studyApiBase||'').replace(/\/$/,'');
 
 /* ===================== state ===================== */
 let TEST=null, FLAT=[], SEC=[], CUR=0;
@@ -1033,6 +1087,101 @@ function stamp(){ const d=new Date(); const p=x=>String(x).padStart(2,'0');
 function openSide(){ $('#side').classList.add('open'); $('#sideBackdrop').classList.add('show'); }
 function closeSide(){ $('#side').classList.remove('open'); $('#sideBackdrop').classList.remove('show'); }
 
+/* ===================== study mode ===================== */
+let STUDY={title:'',pdf:null,pages:[],cards:[],index:0};
+
+function studyEndpoint(){ return (STUDY_API_BASE||'')+'/api/study'; }
+function studyStorageKey(){ return 'icarus-study:'+STUDY.title; }
+function setStudyLoading(message){ $('#studyLoading').hidden=false; $('#studyLoading').textContent=message; $('#studyFlashcard').hidden=true; }
+function saveStudySet(){ try{ localStorage.setItem(studyStorageKey(),JSON.stringify({title:STUDY.title,pages:STUDY.pages,cards:STUDY.cards,savedAt:new Date().toISOString()})); }catch(e){} }
+async function studyRequest(payload){
+  if(!STUDY_API_BASE && location.protocol==='file:') throw new Error('Study Mode needs a deployed API. Set studyApiBase in icarus-config.js.');
+  const r=await fetch(studyEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  let data=null; try{ data=await r.json(); }catch(e){}
+  if(!r.ok) throw new Error((data&&data.error)||'The study service could not complete that request.');
+  return data;
+}
+function chunkStudyText(text,page){
+  const paras=String(text||'').replace(/\r/g,'').split(/\n\s*\n|\n(?=[A-Z0-9][^\n]{0,90}$)/).map(s=>s.replace(/\s+/g,' ').trim()).filter(s=>s.length>40);
+  const chunks=[]; let buf=''; let n=0;
+  const flush=()=>{ if(buf.trim().length>40) chunks.push({id:'p'+page+'-c'+(++n),page,text:buf.trim()}); buf=''; };
+  paras.forEach(p=>{ if((buf+' '+p).length>1300) flush(); buf+=(buf?' ':'')+p; }); flush();
+  if(!chunks.length&&String(text||'').trim()) chunks.push({id:'p'+page+'-c1',page,text:String(text).replace(/\s+/g,' ').trim().slice(0,1300)});
+  return chunks;
+}
+async function studyOcrPage(canvas,pageNo){
+  const image=canvas.toDataURL('image/jpeg',.84);
+  const res=await studyRequest({action:'ocr',page:pageNo,image});
+  return String(res.text||'').trim();
+}
+async function readStudyPdf(file){
+  if(!window.pdfjsLib) throw new Error('PDF reader did not load.');
+  const data=await file.arrayBuffer(); const doc=await pdfjsLib.getDocument({data}).promise;
+  STUDY.pdf=doc; STUDY.pages=[];
+  for(let p=1;p<=doc.numPages;p++){
+    setStudyLoading('Reading page '+p+' of '+doc.numPages+'…');
+    const pg=await doc.getPage(p), vp=pg.getViewport({scale:1});
+    const native=(await textLines(pg,vp)).map(l=>l.text).join('\n').trim();
+    let text=native;
+    if(native.replace(/\s/g,'').length<80){
+      setStudyLoading('Reading scan '+p+' of '+doc.numPages+' with Unlimited-OCR…');
+      const hi=pg.getViewport({scale:1.35}), canvas=document.createElement('canvas'); canvas.width=Math.ceil(hi.width); canvas.height=Math.ceil(hi.height);
+      await pg.render({canvasContext:canvas.getContext('2d'),viewport:hi}).promise;
+      text=await studyOcrPage(canvas,p); canvas.width=canvas.height=0;
+    }
+    if(text) STUDY.pages.push({page:p,text});
+  }
+}
+function readStudyText(file){ return file.text().then(text=>{ STUDY.pdf=null; STUDY.pages=[{page:1,text}]; }); }
+function normalizeStudyCards(cards,chunks){
+  const byId=new Map(chunks.map(c=>[c.id,c]));
+  return (Array.isArray(cards)?cards:[]).map((card,i)=>{
+    const src=byId.get(card.sourceId)||chunks[0];
+    return {id:String(card.id||'card-'+(i+1)),question:String(card.question||'').trim(),answer:String(card.answer||'').trim(),sourceId:src.id,page:src.page,sourceQuote:String(card.sourceQuote||src.text).trim()};
+  }).filter(c=>c.question&&c.answer&&c.sourceId);
+}
+async function generateStudyCards(){
+  const chunks=STUDY.pages.flatMap(p=>chunkStudyText(p.text,p.page));
+  if(!chunks.length) throw new Error('No readable study text was found in this document.');
+  setStudyLoading('Creating source-linked flashcards…');
+  const res=await studyRequest({action:'flashcards',title:STUDY.title,chunks});
+  STUDY.cards=normalizeStudyCards(res.cards,chunks); STUDY.index=0;
+  if(!STUDY.cards.length) throw new Error('The card generator returned no usable flashcards. Try a clearer document.');
+  saveStudySet(); renderStudyCard();
+}
+function sourceForStudyCard(card){ return STUDY.pages.find(p=>p.page===card.page)||null; }
+async function renderStudyPage(pageNo){
+  const old=$('#studySourceCanvas'); if(old) old.remove();
+  if(!STUDY.pdf) return;
+  const page=await STUDY.pdf.getPage(pageNo), vp=page.getViewport({scale:1.05}), canvas=document.createElement('canvas');
+  canvas.id='studySourceCanvas'; canvas.className='source-page'; canvas.width=Math.ceil(vp.width); canvas.height=Math.ceil(vp.height);
+  await page.render({canvasContext:canvas.getContext('2d'),viewport:vp}).promise;
+  $('#studySource').appendChild(canvas);
+}
+function renderStudySource(){
+  const card=STUDY.cards[STUDY.index]; if(!card) return;
+  const source=sourceForStudyCard(card), pageText=source?source.text:'';
+  const quote=card.sourceQuote||pageText;
+  $('#studySource').innerHTML='<h3>Source link</h3><div class="source-meta">Page '+card.page+' · exact supporting passage</div><div class="source-passage">'+escapeHtml(quote)+'</div>'+(pageText&&quote!==pageText?'<p class="small muted">From: '+escapeHtml(pageText.slice(0,300))+(pageText.length>300?'…':'')+'</p>':'');
+  renderStudyPage(card.page).catch(()=>{});
+}
+function renderStudyCard(){
+  const card=STUDY.cards[STUDY.index]; if(!card) return;
+  $('#studyLoading').hidden=true; $('#studyFlashcard').hidden=false;
+  $('#studyTitle').textContent=STUDY.title+' · '+STUDY.cards.length+' flashcards';
+  $('#studyQuestion').textContent=card.question; $('#studyAnswer').textContent=card.answer; $('#studyAnswer').hidden=true;
+  $('#studyRevealBtn').hidden=false; $('#studySourceBtn').hidden=true; $('#studyNextBtn').hidden=true;
+  $('#studyProgress').textContent='Card '+(STUDY.index+1)+' of '+STUDY.cards.length;
+  $('#studySource').innerHTML='<h3>Source link</h3><div class="study-empty">Reveal an answer to inspect the exact supporting passage.</div>';
+}
+function revealStudyAnswer(){ $('#studyAnswer').hidden=false; $('#studyRevealBtn').hidden=true; $('#studySourceBtn').hidden=false; $('#studyNextBtn').hidden=false; renderStudySource(); }
+function nextStudyCard(){ STUDY.index=(STUDY.index+1)%STUDY.cards.length; renderStudyCard(); }
+async function handleStudyFile(file){
+  if(!file) return; clearUploadError(); STUDY={title:(file.name||'Study material').replace(/\.[^.]+$/,''),pdf:null,pages:[],cards:[],index:0}; show('screen-study'); window.scrollTo(0,0); setStudyLoading('Opening '+file.name+'…');
+  try{ if(/\.pdf$/i.test(file.name)||file.type==='application/pdf') await readStudyPdf(file); else await readStudyText(file); await generateStudyCards(); }
+  catch(err){ console.error(err); setStudyLoading('Could not create a study set: '+(err.message||'unknown error')); }
+}
+
 /* ===================== PDF import (text · OCR · image questions) ===================== */
 let PDF_DOC=null, PDF_NAME='', PDF_PAGES=0, IMG_QS=null, IMG_UNIFORM=null;
 const Q_DELIM=/^\(?\s*(\d{1,3})\s*[.)]\s+(?=\S)/;
@@ -1212,6 +1361,8 @@ function readFile(file){ if(!file) return; clearUploadError();
 
 $('#pickBtn').onclick=()=>$('#fileInput').click();
 $('#fileInput').onchange=e=>{ readFile(e.target.files[0]); e.target.value=''; };
+$('#studyPickBtn').onclick=()=>$('#studyFileInput').click();
+$('#studyFileInput').onchange=e=>{ handleStudyFile(e.target.files[0]); e.target.value=''; };
 $('#sampleBtn').onclick=()=>{ clearUploadError(); loadFromText($('#sample-tex').textContent); };
 $('#loadPasteBtn').onclick=()=>{ const v=$('#pasteArea').value.trim(); if(!v){ showUploadError('Paste or import some test content first.'); return; } clearUploadError(); loadFromText(v); };
 $('#dlTemplateBtn').onclick=()=>download('icarus-template.tex',$('#sample-tex').textContent.trim()+'\n');
@@ -1234,7 +1385,11 @@ $('#dlJsonBtn').onclick=()=>download('icarus-results-'+stamp()+'.json', buildRes
 $('#reviewBtn').onclick=enterReview;
 $('#retakeBtn').onclick=()=>{ restoreTestChrome(); show('screen-instructions'); window.scrollTo(0,0); };
 $('#newTestBtn').onclick=()=>{ restoreTestChrome(); show('screen-upload'); window.scrollTo(0,0); };
-['#themeBtn','#themeBtn2','#themeBtn3'].forEach(id=>{ const b=$(id); if(b) b.onclick=toggleTheme; });
+$('#studyRevealBtn').onclick=revealStudyAnswer;
+$('#studySourceBtn').onclick=()=>{ renderStudySource(); $('#studySource').scrollIntoView({behavior:'smooth',block:'start'}); };
+$('#studyNextBtn').onclick=nextStudyCard;
+$('#studyNewBtn').onclick=()=>{ STUDY={title:'',pdf:null,pages:[],cards:[],index:0}; show('screen-upload'); window.scrollTo(0,0); };
+['#themeBtn','#themeBtn2','#themeBtn3','#themeBtn4'].forEach(id=>{ const b=$(id); if(b) b.onclick=toggleTheme; });
 
 if(/[?&]sample=1/.test(location.search)) loadFromText($('#sample-tex').textContent);
 </script>

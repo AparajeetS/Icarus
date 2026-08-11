@@ -129,3 +129,14 @@ To run it elsewhere, just open `index.html` — it's a single self-contained fil
 ---
 
 *Made for Mission Icarus — NEST & IAT prep. ☼ Fly close to the sun.*
+
+---
+
+## Study Mode (source-linked flashcards)
+
+Choose **Study a document** to turn a PDF, LaTeX file, or text file into active-recall
+flashcards. Each revealed answer links back to the exact source passage and page. Native
+PDF text stays in the browser; only scanned pages need OCR. The feature uses a managed
+Unlimited-OCR endpoint plus a separate server-side text model to generate cards.
+
+See [STUDY_MODE.md](STUDY_MODE.md) for the Vercel gateway and managed-GPU deployment.
