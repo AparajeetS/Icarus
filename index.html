@@ -1090,13 +1090,14 @@ function closeSide(){ $('#side').classList.remove('open'); $('#sideBackdrop').cl
 /* ===================== study mode ===================== */
 let STUDY={title:'',pdf:null,pages:[],cards:[],index:0};
 
-function studyEndpoint(){ return (STUDY_API_BASE||'')+'/api/study'; }
+function studyEndpoint(){ return STUDY_API_BASE ? STUDY_API_BASE+'/api/study' : null; }
 function studyStorageKey(){ return 'icarus-study:'+STUDY.title; }
 function setStudyLoading(message){ $('#studyLoading').hidden=false; $('#studyLoading').textContent=message; $('#studyFlashcard').hidden=true; }
 function saveStudySet(){ try{ localStorage.setItem(studyStorageKey(),JSON.stringify({title:STUDY.title,pages:STUDY.pages,cards:STUDY.cards,savedAt:new Date().toISOString()})); }catch(e){} }
 async function studyRequest(payload){
-  if(!STUDY_API_BASE && location.protocol==='file:') throw new Error('Study Mode needs a deployed API. Set studyApiBase in icarus-config.js.');
-  const r=await fetch(studyEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  const url=studyEndpoint();
+  if(!url) throw new Error('Study Mode is not connected yet. Set the managed gateway URL in icarus-config.js before uploading a document.');
+  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
   let data=null; try{ data=await r.json(); }catch(e){}
   if(!r.ok) throw new Error((data&&data.error)||'The study service could not complete that request.');
   return data;
@@ -1361,7 +1362,7 @@ function readFile(file){ if(!file) return; clearUploadError();
 
 $('#pickBtn').onclick=()=>$('#fileInput').click();
 $('#fileInput').onchange=e=>{ readFile(e.target.files[0]); e.target.value=''; };
-$('#studyPickBtn').onclick=()=>$('#studyFileInput').click();
+$('#studyPickBtn').onclick=()=>{ if(!studyEndpoint()){ showUploadError('Study Mode is ready in the interface, but its managed OCR/card gateway is not connected yet. Add the gateway URL to <code>icarus-config.js</code> after deployment.'); return; } $('#studyFileInput').click(); };
 $('#studyFileInput').onchange=e=>{ handleStudyFile(e.target.files[0]); e.target.value=''; };
 $('#sampleBtn').onclick=()=>{ clearUploadError(); loadFromText($('#sample-tex').textContent); };
 $('#loadPasteBtn').onclick=()=>{ const v=$('#pasteArea').value.trim(); if(!v){ showUploadError('Paste or import some test content first.'); return; } clearUploadError(); loadFromText(v); };
